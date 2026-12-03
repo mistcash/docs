@@ -1,22 +1,30 @@
-# MIST.cash docs
+# MIST.cash Documentation
 
-Astro + Starlight documentation site.
+Public protocol, circuit, contract, and `@mistcash/sdk` documentation built with Astro and Starlight, published at [docs.mist.cash](https://docs.mist.cash).
 
-```bash
+## Quick start
+
+Requires Node.js 22+ (see `.nvmrc`).
+
+```sh
 npm ci
-npm run dev        # local dev server
-npm run check      # astro check
-npm run copyrules  # copy rules on every page
-npm run build      # static build to dist/
-npm run linkcheck  # internal link check (after build)
+npm run dev        # local dev server with HMR
 ```
 
-Node version is pinned in `.nvmrc`.
+## Scripts
 
-## Where this is deployed
+| Command | Description |
+| --- | --- |
+| `npm run check` | Run Astro and TypeScript checks |
+| `npm run copyrules` | Check prose against MIST copy rules (`scripts/copy-rules.mjs`) |
+| `npm run build` | Build static site to `dist/` |
+| `npm run preview` | Preview built `dist/` locally |
+| `npm run linkcheck` | Check internal links in built `dist/` |
 
-Production URL: https://docs.mist.cash (referenced from the MIST landing site).
+## Layout
 
-Hosting: believed to be Vercel (an earlier PR showed a Vercel check), but this
-repo contains no hosting config. Unknown, maintainer to fill: project/account,
-build settings, and domain setup.
+- `src/content/docs/architecture.mdx`, `how-it-works.mdx` — protocol overview
+- `src/content/docs/circuits/` — circuit constraints, hashes, Merkle trees, public inputs, reserve messaging
+- `src/content/docs/contracts/` — Chamber, Reserve, registrar, trees/roots, verifier, deployment
+- `src/content/docs/sdk/` — `@mistcash/sdk` install, client, transfers, deposits, prover backends
+- `scripts/copy-rules.mjs` — prose linter enforced by CI
