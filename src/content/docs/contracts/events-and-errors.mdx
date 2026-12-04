@@ -49,11 +49,16 @@ An unscreened deposit emits only `NoteAppended`.
 | --- | --- |
 | `VerifierUpdateProposed(address indexed verifier, bytes32 codehash, uint256 eta)` | The owner proposes a verifier |
 | `VerifierUpdateCancelled(address indexed verifier)` | The owner drops a pending proposal |
-| `VerifierUpdated(address indexed verifier, bytes32 codehash)` | A proposed verifier goes live |
-| `OwnershipTransferQueued(address indexed newOwner, uint256 eta)` | The owner queues a transfer. Zero `newOwner` and `eta` mean it was cancelled |
+| `VerifierUpdated(address indexed verifier, bytes32 codehash)` | A verifier goes live, by `setVerifier` or after its proposal |
+| `TimelocksEnabled()` | The owner enables timelocks |
+| `UpgradeProposed(address indexed implementation, bytes32 codehash, bytes32 dataHash, uint256 eta)` | The owner proposes an upgrade |
+| `UpgradeCancelled(address indexed implementation)` | The owner drops a pending upgrade |
+| `Upgraded(address indexed implementation)` | An implementation goes live, from `ERC1967Utils` |
+| `Initialized(uint64 version)` | The proxy is initialized, from `Initializable` |
+| `OwnershipTransferQueued(address indexed newOwner, uint256 eta)` | The owner queues a transfer, or enabling timelocks restarts a queued one. Zero `newOwner` and `eta` mean it was cancelled |
 | `OwnershipTransferStarted(address indexed previousOwner, address indexed newOwner)` | The same moment, from `Ownable2Step` |
 | `OwnershipTransferred(address indexed previousOwner, address indexed newOwner)` | A transfer completes, from `Ownable` |
-| `GuardianSet(address indexed guardian)` | The constructor names a non-zero guardian, or the owner sets one |
+| `GuardianSet(address indexed guardian)` | `initialize` names a non-zero guardian, or the owner sets one |
 | `InflowsPaused(address indexed by)`, `InflowsUnpaused(address indexed by)` | Inflows are paused or resumed |
 | `SpendsPaused(uint256 until)`, `SpendsUnpaused(address indexed by)` | Spends are paused until `until`, or resumed early |
 
@@ -79,7 +84,7 @@ A successful `registerUser` emits nothing of its own. The Reserve's `UserRegiste
 
 ## What to monitor
 
-Watch `VerifierUpdateProposed` and compare its code hash with the expected build. Watch `SpendsPaused`, `InflowsPaused`, `OwnershipTransferQueued` and `TxTreeOpened`, `ZkStateRootUpdated` for root churn, and each Reserve's `AdminTransferStarted` and `PermissionGranted`. Compare each Reserve's balances with the notes it custodies.
+Watch `VerifierUpdateProposed` and `UpgradeProposed` and compare their code hashes with the expected builds, and check that `TimelocksEnabled` was emitted. Watch `SpendsPaused`, `InflowsPaused`, `OwnershipTransferQueued` and `TxTreeOpened`, `ZkStateRootUpdated` for root churn, and each Reserve's `AdminTransferStarted` and `PermissionGranted`. Compare each Reserve's balances with the notes it custodies.
 
 ## Revert reasons
 
@@ -112,7 +117,15 @@ Watch `VerifierUpdateProposed` and compare its code hash with the expected build
 | `Chamber: not a registered reserve` | A Reserve setter called by any other address |
 | `Chamber: users root back to zero` | A users-root push that would return a non-zero users root to zero |
 | `invalid reserve admin` | `registerReserve` with a zero admin |
-| `invalid verifier` | A verifier address with no code, in the constructor or `proposeVerifier` |
+| `invalid verifier` | A verifier address with no code, in `initialize`, `setVerifier` or `proposeVerifier` |
+| `timelocks enabled` | `setVerifier` or `enableTimelocks` once timelocks are enabled |
+| `proposal pending` | `enableTimelocks` while a verifier or upgrade proposal is queued |
+| `invalid implementation` | `proposeUpgrade` with an address that has no code |
+| `no pending upgrade` | `cancelUpgrade` with nothing proposed |
+| `upgrade not proposed` | `upgradeToAndCall`, once timelocks are enabled, for an implementation other than the proposed one |
+| `upgrade timelock` | Upgrade before the eta |
+| `implementation code changed` | The code at the proposed implementation no longer matches its hash |
+| `upgrade data changed` | Upgrade with call data other than the proposed |
 | `no pending verifier` | Execute or cancel with nothing proposed |
 | `verifier timelock` | Execute before the eta |
 | `verifier code changed` | The code at the proposed address no longer matches its hash |
@@ -159,6 +172,9 @@ Watch `VerifierUpdateProposed` and compare its code hash with the expected build
 | `ProofInvalid()` | `ChamberVerifier`: the pairing check failed or a point is not on its curve |
 | `PublicInputNotInField()` | `ChamberVerifier`: a public input is at or above the field order |
 | `OwnableUnauthorizedAccount(address)` | `Ownable`: an owner function from another caller, or `acceptOwnership` from anyone but the pending owner |
-| `OwnableInvalidOwner(address)` | `Ownable`: the Chamber constructor with a zero owner |
+| `OwnableInvalidOwner(address)` | `Ownable`: `initialize` with a zero owner |
+| `InvalidInitialization()` | `Initializable`: `initialize` called again, or on the implementation |
+| `UUPSUnauthorizedCallContext()` | `UUPSUpgradeable`: an upgrade called on the implementation instead of the proxy |
+| `UUPSUnsupportedProxiableUUID(bytes32)`, `ERC1967InvalidImplementation(address)` | An upgrade to code that is not a UUPS implementation |
 | `ReentrancyGuardReentrantCall()` | `ReentrancyGuard`: a reentrant call into a guarded Chamber function |
 | `SafeERC20FailedOperation(address)` | `SafeERC20`: an asset transfer returned false or a malformed value, or the asset has no code. An asset that reverts bubbles up its own revert data |

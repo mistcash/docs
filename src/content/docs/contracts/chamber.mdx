@@ -14,11 +14,12 @@ The Chamber is the state engine: it takes deposits, verifies each spend and appl
 | `MAX_AMOUNT_SUPPORTED` | 2^120 | Every deposited amount and minimum deposit is below it |
 | `ZK_STATE_ROOT_GRACE` | 10 minutes | How long a superseded zkState root stays accepted |
 | `VERIFIER_DELAY` | 7 days | Delay between proposing and executing a verifier change |
-| `OWNERSHIP_DELAY` | 7 days | Delay before a new owner can accept ownership |
+| `UPGRADE_DELAY` | 7 days | Delay between proposing and executing an upgrade, once timelocks are enabled |
+| `OWNERSHIP_DELAY` | 7 days | Delay before a new owner can accept ownership, once timelocks are enabled |
 | `SPEND_PAUSE_MAX` | 3 days | Length of one spend pause |
 | `SPEND_PAUSE_COOLDOWN` | 7 days | Minimum gap between the end of one spend pause and the next |
 
-The immutable `chamberId` is `H2(block.chainid, address(this))`, computed in the constructor. The constructor takes `(owner_, verifier_, guardian_)`. It reverts with `invalid verifier` if the verifier address has no code. A non-zero `guardian_` is set at once and emits `GuardianSet`; zero leaves the Chamber with no guardian until the owner sets one.
+The Chamber is an ERC-1967 UUPS proxy over a `Chamber` implementation, and the proxy address is the Chamber. `initialize(owner_, verifier_, guardian_)` sets it up once, in the transaction that deploys the proxy, and the implementation itself cannot be initialized. `chamberId` is `H2(block.chainid, address(this))` of the proxy, set in `initialize` and kept by every upgrade. `initialize` reverts with `invalid verifier` if the verifier address has no code. A non-zero `guardian_` is set at once and emits `GuardianSet`; zero leaves the Chamber with no guardian until the owner sets one.
 
 ## Deposits
 
