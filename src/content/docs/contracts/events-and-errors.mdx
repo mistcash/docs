@@ -120,6 +120,7 @@ Watch `VerifierUpdateProposed` and `UpgradeProposed` and compare their code hash
 | `invalid verifier` | A verifier address with no code, in `initialize`, `setVerifier` or `proposeVerifier` |
 | `timelocks enabled` | `setVerifier` or `enableTimelocks` once timelocks are enabled |
 | `proposal pending` | `enableTimelocks` while a verifier or upgrade proposal is queued |
+| `not initialized` | `enableTimelocks` before initialization has completed |
 | `invalid implementation` | `proposeUpgrade` with an address that has no code |
 | `no pending upgrade` | `cancelUpgrade` with nothing proposed |
 | `upgrade not proposed` | `upgradeToAndCall`, once timelocks are enabled, for an implementation other than the proposed one |

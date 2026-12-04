@@ -27,7 +27,7 @@ A key holder, whoever holds a Reserve's members' key exchanges, is not an on-cha
 
 ## Timelock switch
 
-The timelocks below start when the owner calls `enableTimelocks()`, which emits `TimelocksEnabled`. Before that, the owner installs a verifier at once with `setVerifier`, upgrades at once with `upgradeToAndCall`, and a new owner can accept at once, so a new deployment can be fixed before it holds funds. The switch is one-way, and `enableTimelocks()` is refused while a verifier or upgrade proposal is queued, so every change after it waits the full 7 days. A queued ownership transfer restarts its delay. The owner enables timelocks before any Reserve takes deposits. **Check `timelocksEnabled()` before depositing.**
+The timelocks below start when the owner calls `enableTimelocks()`, which emits `TimelocksEnabled`. Before that, the owner installs a verifier at once with `setVerifier`, upgrades at once with `upgradeToAndCall`, and a new owner can accept at once, so a new deployment can be fixed before it holds funds. The switch is one-way, and `enableTimelocks()` is refused while a verifier or upgrade proposal is queued, so every change after it waits the full 7 days, and before initialization has completed, so `initialize` cannot run again behind the timelocks. A queued ownership transfer restarts its delay. The owner enables timelocks before any Reserve takes deposits. **Check `timelocksEnabled()` before depositing.**
 
 ## Verifier timelock
 
