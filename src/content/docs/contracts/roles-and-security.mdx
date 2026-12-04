@@ -11,8 +11,8 @@ Each power over the contracts belongs to a named role, and most are bounded by a
 
 | Role | Held by | Can | Cannot |
 | --- | --- | --- | --- |
-| Chamber owner | One address, set at construction. A Safe for a live Chamber | `registerReserve`, `setGuardian`, `proposeVerifier`, `executeVerifierUpdate`, `cancelVerifierUpdate`, `transferOwnership`, `unpauseInflows`, `unpauseSpends` | Renounce ownership. Pause anything without being the guardian. Act on a Reserve after registering it |
-| Guardian | One address, named at construction or set by the owner. May be zero | `pauseInflows`, `unpauseInflows`, `pauseSpends`, `unpauseSpends` | Pause spends for more than 3 days, or again within 7 days of the last pause ending. Pause `reclaimDeposit` or `rejectDeposits` |
+| Chamber owner | One address, set at initialization. A Safe for a live Chamber | `registerReserve`, `setGuardian`, `enableTimelocks`, `setVerifier` and direct upgrades until timelocks are enabled, `proposeVerifier`, `executeVerifierUpdate`, `cancelVerifierUpdate`, `proposeUpgrade`, `upgradeToAndCall`, `cancelUpgrade`, `transferOwnership`, `unpauseInflows`, `unpauseSpends` | Renounce ownership. Turn timelocks off once enabled. Pause anything without being the guardian. Act on a Reserve after registering it |
+| Guardian | One address, named at initialization or set by the owner. May be zero | `pauseInflows`, `unpauseInflows`, `pauseSpends`, `unpauseSpends` | Pause spends for more than 3 days, or again within 7 days of the last pause ending. Pause `reclaimDeposit` or `rejectDeposits` |
 | Reserve admin | One address per Reserve, named in `registerReserve` | Every permission below. `grantPermission`, `revokePermission`, `transferAdmin` | Move a Reserve's assets |
 | `ASSETS` | Any accounts the admin grants | `setAssetMinDeposit` | Move assets |
 | `USERS` | Any accounts the admin grants, typically the registrar and its signers | `addUser`, `removeUser`, sign registrations, `revoke` every signature for a leaf | Remove the last member. Use a signature made before it lost `USERS` |
@@ -25,9 +25,13 @@ Each power over the contracts belongs to a named role, and most are bounded by a
 
 A key holder, whoever holds a Reserve's members' key exchanges, is not an on-chain role. It reads member spends off-chain: see [Circuits](/circuits/).
 
+## Timelock switch
+
+The timelocks below start when the owner calls `enableTimelocks()`, which emits `TimelocksEnabled`. Before that, the owner installs a verifier at once with `setVerifier`, upgrades at once with `upgradeToAndCall`, and a new owner can accept at once, so a new deployment can be fixed before it holds funds. The switch is one-way, and `enableTimelocks()` is refused while a verifier or upgrade proposal is queued, so every change after it waits the full 7 days. A queued ownership transfer restarts its delay. The owner enables timelocks before any Reserve takes deposits. **Check `timelocksEnabled()` before depositing.**
+
 ## Verifier timelock
 
-The verifier decides which spends are valid, so replacing it is the most powerful action in the protocol. It is timelocked:
+The verifier decides which spends are valid, so replacing it is one of the two most powerful actions in the protocol. It is timelocked:
 
 1. The owner calls `proposeVerifier(verifier_)`. The address must have code. The Chamber stores it with its code hash and an eta 7 days out, and emits `VerifierUpdateProposed(verifier, codehash, eta)`. A new proposal replaces a pending one and restarts the delay.
 2. Users and monitors compare the published code hash with a build of the expected verifier.
@@ -37,9 +41,19 @@ The verifier decides which spends are valid, so replacing it is the most powerfu
 
 The code-hash check pins the verifier's own code, not its behaviour. A proxy, or a verifier that delegatecalls or reads mutable state, could change behaviour under the same code hash. Core's operations notes say to propose only a verifier with no storage and no calls except to precompiles, as the generated `ChamberVerifier` is.
 
+## Upgrade timelock
+
+The Chamber is an ERC-1967 UUPS proxy. An upgrade replaces its code, and with it the libraries linked into that code, while notes, nullifiers, trees and Reserves stay where they are. It is timelocked the same way as the verifier:
+
+1. The owner calls `proposeUpgrade(implementation, data)`. The address must have code. The Chamber stores it with its code hash, the hash of `data` and an eta 7 days out, and emits `UpgradeProposed(implementation, codehash, dataHash, eta)`. A new proposal replaces a pending one and restarts the delay.
+2. Users and monitors compare the code hash with a build of the expected implementation, and check the call data.
+3. After the eta, the owner calls `upgradeToAndCall(implementation, data)`. It reverts with `upgrade not proposed` for any other implementation, `upgrade timelock` before the eta, `implementation code changed` if the code no longer matches its hash, and `upgrade data changed` for any other call data. It emits `Upgraded(implementation)`.
+
+`cancelUpgrade()` drops a pending proposal and emits `UpgradeCancelled`. Like the verifier delay, the upgrade delay is longer than the longest spend pause, so users can exit before new code goes live.
+
 ## Ownership timelock
 
-The Chamber uses OpenZeppelin's `Ownable2Step` with a delay:
+The Chamber uses OpenZeppelin's `Ownable2Step` with a delay, once timelocks are enabled:
 
 - `transferOwnership(newOwner)` sets the pending owner and an eta 7 days out, and emits `OwnershipTransferQueued(newOwner, eta)`. Passing zero cancels, with eta 0.
 - The pending owner calls `acceptOwnership()` after the eta, or it reverts with `ownership timelock`.
@@ -61,7 +75,7 @@ These are the trust assumptions, stated plainly.
 
 | Holder | Worst case if acting against users |
 | --- | --- |
-| Chamber owner | Proposes a verifier that accepts any proof. After 7 days it could authorise the withdrawal of every asset in every Reserve, because no on-chain ledger checks withdrawals against notes. The defence is the published code hash and the 7-day window to exit. The owner can also make itself guardian with `setGuardian` at once |
+| Chamber owner | Proposes a verifier that accepts any proof, or an implementation that pays anyone. After 7 days it could authorise the withdrawal of every asset in every Reserve, because no on-chain ledger checks withdrawals against notes. The defence is the published code hash and the 7-day window to exit. Before `enableTimelocks()` there is no window at all. The owner can also make itself guardian with `setGuardian` at once |
 | Guardian | Pauses deposits with no time limit. The owner can call `unpauseInflows` itself, but a hostile guardian can pause again at once, so the owner replaces the guardian with `setGuardian` before unpausing. Replacing the guardian alone does not end the pause. Halts all spends, withdrawals included, for up to 3 days, then must wait 7 days after that pause ends before the next |
 | Whoever ran the trusted setup | Could forge a proof for any public inputs, including a withdrawal, if they kept the setup's secret randomness. The keys come from a single-party setup. See [Circuits](/circuits/) |
 | Reserve admin or `USERS` | Decides who can spend at a Reserve with members. Any single `USERS` holder, a hot signing key included, can remove a member, which leaves that member's notes there unspendable until they are registered again. Never registering a holder does the same. An exit spend for that case is **Planned**, and core's operations notes say not to deploy to production, or not to let any Reserve remove users, until it lands |

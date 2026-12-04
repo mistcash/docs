@@ -71,6 +71,6 @@ The current keys are for development. The specification requires a multi-party c
 - **`core/circuits/src` is frozen once deployed.** Any change to its constraints invalidates the keys, the verifier and the fixture. New circuits are built in `core-deploy/experiments`.
 - **Moving Go code can invalidate the proving key.** gnark records solver-hint function paths in the serialized constraint system. Renaming the package that defines `hintShouldSwap` changes those bytes, even with identical constraints. Every hint is registered in `gadgets.InitHints()`.
 - **A gnark upgrade changes the serialized constraint system, not the circuit.** The constraint system is re-serialized with the new gnark, the setup is skipped, and the verifier regenerates identically.
-- **A new verifier is not live when it is generated.** Regenerating `ChamberVerifier.sol` changes nothing on-chain. The Chamber owner proposes the new verifier, and it can go live only after a 7-day timelock. See [Contracts](/contracts/).
+- **A new verifier is not live when it is generated.** Regenerating `ChamberVerifier.sol` changes nothing on-chain. The Chamber owner installs the new verifier: once timelocks are enabled, it can go live only after a 7-day timelock. See [Contracts](/contracts/).
 
 The specification plans three circuit changes, each its own circuit version with its own setup and verifier: exit spends, then sequential identifiers, then a relayer fee leg. All three are **Planned**.

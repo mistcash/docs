@@ -28,7 +28,7 @@ Two chains can host a Chamber at the same address, so a note names its Chamber b
 chamber = H2(chainId, chamberAddress)
 ```
 
-The Chamber computes it in its constructor and stores it as the immutable `chamberId`. The chain ID is frozen at deployment.
+The Chamber computes it once, from its proxy address, when it is initialized, and stores it as `chamberId`. The chain ID is frozen at deployment, and upgrades keep it.
 
 ## Note hash and nullifier
 

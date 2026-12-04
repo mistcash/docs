@@ -13,7 +13,7 @@ The release that follows `0.6.0-beta.1` targets core `fa7b92d`. The prover's req
 | --- | --- | --- |
 | 1 | `join`'s `managerSide` returns `{ ukx, signer, deadline, signature }`, signed over `registerUserDigest(reserve, leaf, signer, deadline)`, EIP-712 version 3 | Sign the new digest and return the four fields |
 | 2 | `setRegistrar()` is removed | The Reserve admin calls `grantPermission(reserve, "USERS", registrar)` |
-| 3 | `setVerifier()` is removed | The verifier changes through a 7-day owner timelock, `proposeVerifier` and `executeVerifierUpdate` in `ABIS.Chamber`, outside the client |
+| 3 | `setVerifier()` is removed | The owner changes the verifier with `setVerifier` until timelocks are enabled, then through the 7-day timelock, `proposeVerifier` and `executeVerifierUpdate`, all in `ABIS.Chamber`, outside the client |
 | 4 | `setReserveScreener()` goes to the Reserve and needs `SCREENING` | Call it as a holder of `SCREENING` |
 | 5 | Adapters return `receipt.logs` or the deposit's `(noteHash, depositId)` as `result` | Return logs from `sendTransaction`. Otherwise `deposit` stops after the approve |
 | 6 | `SpendOpts.state.txLeaves` is the leaves of the input notes' one transaction tree | Pass `txTreeLeaves(treeId)`, or omit `state` |
