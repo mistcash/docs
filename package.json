@@ -11,7 +11,9 @@
     "astro": "astro",
     "check": "astro check",
     "copyrules": "node scripts/copy-rules.mjs",
-    "linkcheck": "linkinator dist --recurse --silent --skip \"^https?://(?!localhost|127\\.0\\.0\\.1)\""
+    "linkcheck": "linkinator dist --recurse --silent --skip \"^https?://(?!localhost|127\\.0\\.0\\.1)\"",
+    "deployments": "node scripts/sync-deployments.mjs",
+    "deployments:check": "node scripts/sync-deployments.mjs --check"
   },
   "dependencies": {
     "@astrojs/starlight": "^0.34.0",

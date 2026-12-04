@@ -73,7 +73,7 @@ The script then broadcasts, in order:
 4. With `DEV_FIXTURES`: a mock ERC-20, `registerReserve(deployer, 789, 987)`, `setAssetMinDeposit(asset, 1)`, a `USERS` grant to the registrar, and a registration of `H2(deployer, USER_KEY_EXCHANGE)` signed by the deployer with a deadline one hour out.
 5. `chamber.transferOwnership(CHAMBER_OWNER)`, only if `CHAMBER_OWNER` is named and differs from `initialOwner`. That happens with `DEV_FIXTURES` and an owner other than the deployer. Timelocks are still off, so the owner can call `acceptOwnership()` at once.
 
-Outside the development chains the Chamber is therefore built owned by its Safe, with its guardian in place, and the deployer key never holds a power over it. It writes the address book to `deployments/<chainId>.json`, with the Chamber (the proxy), Chamber implementation, verifier, registrar, development Reserve and mock asset addresses. These pages list no deployed addresses.
+Outside the development chains the Chamber is therefore built owned by its Safe, with its guardian in place, and the deployer key never holds a power over it. It writes the address book to `deployments/<chainId>.json`, with the Chamber (the proxy), Chamber implementation, verifier, registrar, development Reserve and mock asset addresses. [Deployments](/contracts/deployments/) lists the published address books.
 
 `Poseidon2` in `lib/Poseidon.sol` exposes `public` functions, so it is deployed as its own library contract and linked into the contracts that hash. The Chamber implementation links it and `ReserveDeployer`, so an upgrade can link new library deployments.
 
