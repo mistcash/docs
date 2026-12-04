@@ -1,0 +1,56 @@
+---
+// Renders src/data/deployments.json (`npm run deployments`), one table per network.
+import deployments from "../data/deployments.json";
+
+const NETWORKS: Record<string, { name: string; explorer: string }> = {
+  "296": { name: "Hedera Testnet", explorer: "https://hashscan.io/testnet/contract/" },
+  "14853": { name: "Humanode Testnet 5", explorer: "" },
+};
+const ZERO = "0x0000000000000000000000000000000000000000";
+
+const networks = Object.entries(deployments).map(([chainId, book]) => {
+  const network = NETWORKS[chainId] ?? { name: `Chain ${chainId}`, explorer: "" };
+  const rows = [
+    ["Chamber", book.chamber],
+    ["ChamberVerifier", book.verifier],
+    ["ManagerSigRegistrar", book.registrar],
+    ["Development Reserve", book.reserve],
+    ["Mock asset", book.token],
+    ["Poseidon2 (library)", book.libraries.Poseidon2],
+    ["ReserveDeployer (library)", book.libraries.ReserveDeployer],
+  ].filter(([, address]) => address !== ZERO);
+  return { chainId, ...network, rows };
+});
+---
+
+{
+  networks.map((n) => (
+    <>
+      <h2 id={`chain-${n.chainId}`}>{n.name} ({n.chainId})</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Contract</th>
+            <th>Address</th>
+          </tr>
+        </thead>
+        <tbody>
+          {n.rows.map(([label, address]) => (
+            <tr>
+              <td>{label}</td>
+              <td>
+                {n.explorer ? (
+                  <a href={`${n.explorer}${address}`}>
+                    <code>{address}</code>
+                  </a>
+                ) : (
+                  <code>{address}</code>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
+  ))
+}

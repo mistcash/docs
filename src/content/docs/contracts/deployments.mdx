@@ -1,0 +1,12 @@
+---
+title: Deployments
+description: "The published MIST deployments: each network's Chamber, verifier, registrar and linked libraries, with the development Reserve and mock asset on development chains."
+sidebar:
+  order: 9
+---
+
+import Deployments from "../../../components/Deployments.astro";
+
+Each network's addresses come from the address book `script/Deploy.s.sol` writes, published in `mistcash/core` as `deployments/<chainId>.json`. The SDK ships the same books as `DEPLOYMENTS`, keyed by chain id. On a development chain, the deploy script also registers a development Reserve and a mock asset for end-to-end runs.
+
+<Deployments />
