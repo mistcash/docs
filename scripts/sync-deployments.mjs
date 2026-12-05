@@ -15,7 +15,7 @@ const DIR = join(CORE, "deployments");
 const OUT = join(ROOT, "src/data/deployments.json");
 const CHECK = process.argv.includes("--check");
 
-const CONTRACTS = ["chamber", "verifier", "registrar", "reserve", "token"];
+const CONTRACTS = ["chamber", "verifier", "registrar", "reserve", "token", "defaultReserve", "feeVault", "usdc", "usdt", "weth"];
 const LIBRARIES = ["Poseidon2", "ReserveDeployer"];
 
 /** One book in a fixed key order; a missing or malformed address fails generation. */
