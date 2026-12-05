@@ -9,6 +9,6 @@ import Deployments from "../../../components/Deployments.astro";
 
 Each network's addresses come from the address book `script/Deploy.s.sol` writes, published in `mistcash/core` as `deployments/<chainId>.json`. The SDK ships the same books as `DEPLOYMENTS`, keyed by chain id.
 
-The cash-like pool is the default Reserve: anyone can deposit, transfer and withdraw, each deposit and withdrawal is capped at 500 USDC, 500 USDT or 2 WETH, and each pays a 0.3% fee. The FeeVault holds the protocol's half of reserve fees. On a development chain the pool's tokens are mocks, and the deploy script also registers a development Reserve and a mock asset for end-to-end runs.
+The cash-like pool is the default Reserve: anyone can deposit, transfer and withdraw, each deposit and withdrawal is capped at 500 USDC, 500 USDT or 2 WETH, and each pays a 0.3% fee. The FeeVault holds the protocol's half of reserve fees. On a development chain the pool's assets are mocks, and the deploy script also registers a development Reserve and a mock asset for end-to-end runs.
 
 <Deployments />

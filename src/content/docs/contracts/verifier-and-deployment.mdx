@@ -57,7 +57,7 @@ The script reads its settings from the environment:
 | `DEV_FIXTURES` | `false` | Deploy a development Reserve, a mock asset and one registered user |
 | `USER_KEY_EXCHANGE` | 0 | The development user's key exchange. Required with `DEV_FIXTURES` |
 
-`isTestChain(chainId)` is true for the development chains: 31337 (Anvil), 11155111 (Ethereum Sepolia), 14853 (Humanode Testnet 5) and 296 (Hedera Testnet). Every other chain is treated as production, and there `validate`:
+`isTestChain(chainId)` is true for chain IDs 31337, 11155111, 14853 and 296, the development chains. Every other chain is treated as production, and there `validate`:
 
 - refuses `DEV_FIXTURES` and the fixture key exchange `0x6b6579`;
 - requires `CHAMBER_OWNER` to be set, to differ from the deployer, and to be a multisig: a contract whose `getThreshold()` returns at least 2;
