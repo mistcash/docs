@@ -86,6 +86,7 @@ export default defineConfig({
         { label: "Circuits", autogenerate: { directory: "circuits" } },
         { label: "Contracts", autogenerate: { directory: "contracts" } },
         { label: "SDK", autogenerate: { directory: "sdk" } },
+        { label: "Guides", autogenerate: { directory: "guides" } },
       ],
     }),
   ],
