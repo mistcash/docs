@@ -31,6 +31,7 @@ await client.spend({ id: "alice (MIST)", amount: 0n, withdraw: amount, withdrawT
 | `amount` | The value sent to `to`. Pass `0n` for a withdrawal. A non-zero `amount` without `to` is refused before proving, since that output would have no owner and could never be spent |
 | `to` | The recipient identity. Unset for a withdrawal |
 | `withdraw`, `withdrawTo` | A public payout and the account name that receives it. `withdrawTo` is required when `withdraw` is above zero |
+| `txPayload` | A value the proof binds as its `tx_payload` public input, below the BN254 field modulus. A contract the spend withdraws to can check it against its own terms, such as a relay router paying its relayer. 0 when unset |
 | `reserve` | The Reserve to spend at. Defaults to the Reserve of the first unspent note |
 | `notes` | The notes to choose from. Defaults to `client.notes` |
 | `blindingA`, `blindingB` | Blindings for the recipient's output and the change output. Random when unset |
