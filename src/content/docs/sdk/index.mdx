@@ -10,10 +10,6 @@ import RuledIndex from "../../../components/RuledIndex.astro";
 
 `@mistcash/sdk` is the TypeScript SDK for MIST on EVM. It builds spend proofs on the user's device, in Node or in a browser, and wraps the calls to the Chamber, Reserve and registrar contracts.
 
-:::caution[These pages document the next SDK release]
-They describe the SDK as it will ship, built against mistcash/core `fa7b92d`. The published `@mistcash/sdk@0.6.0-beta.1` predates it and targets an earlier contract interface, so calls such as `join` and `setReserveScreener` fail against current contracts. [Migrating from 0.6.0-beta.1](/sdk/migrating/) lists every difference.
-:::
-
 ## What the client does
 
 `MistClient` takes an address book, a chain adapter and a prover. It covers each role in the protocol.
