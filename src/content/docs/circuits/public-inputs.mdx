@@ -23,7 +23,7 @@ gnark orders public inputs by field declaration in `PrimaryTransactionCircuit`. 
 | 7 | `withdraw_asset` | `Withdraw.Addr` | `withdrawAsset` | The asset paid out, 0 without a withdrawal |
 | 8 | `withdraw_reserve` | `WithdrawReserve` | `withdrawReserve` | The Reserve that pays out, 0 without a withdrawal |
 | 9 | `withdraw_to` | `WithdrawTo` | `withdrawTo` | The public recipient of a withdrawal |
-| 10 | `tx_payload` | `TxPayload` | `txPayload` | Free data for a middleware. The Chamber decodes it and does not use it |
+| 10 | `tx_payload` | `TxPayload` | `txPayload` | Free data for a middleware. The Chamber decodes it and does not use it. See [Relay middleware](/guides/relay-middleware/) |
 | 11 | `owner` | `Owner` | `owner` | The owner the Chamber compares with the caller when `auth_done = 0` |
 | 12 | `auth_done` | `AuthDone` | `authDone` | 1 when the proof authorised the spend, 0 when the caller must be `owner` |
 | 13 | `auditor_commitments` | `AuditorCommitments` | `auditorCommitments` | The `Fold2` of the six commitment elements the spend publishes, or 0 |
