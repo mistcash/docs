@@ -5,11 +5,11 @@ sidebar:
   order: 8
 ---
 
-A Reserve has one admin and four permissions. The client wraps each administrative call. Every action is taken on the Reserve, which pushes the result to the Chamber.
+A Reserve has one admin and four permissions, and the client wraps each administrative call. Every action is taken on the Reserve, which pushes the result to the Chamber.
 
 ## Permissions
 
-The admin is named at `registerReserve` and holds all four permissions. Each can also be granted to any number of accounts. `RESERVE_ROLES[role]` is the `bytes32` id, `keccak256(name)`.
+The admin is named at `registerReserve` and holds all four permissions, and each permission can also be granted to any number of accounts. `RESERVE_ROLES[role]` is the `bytes32` id, `keccak256(name)`.
 
 | Role | Lets an account | Client method |
 | --- | --- | --- |
@@ -18,7 +18,9 @@ The admin is named at `registerReserve` and holds all four permissions. Each can
 | `METADATA` | Rotate the auditor key | `updateAuditorKey(reserve, keyHash, keyInputPoint)` |
 | `SCREENING` | Set the deposit screener | `setReserveScreener(reserve, screener)` |
 
-The admin alone grants and revokes. Granting the zero address reverts. A repeat grant, or a revoke with no grant, is a no-op. The admin's own permissions are implicit and cannot be revoked.
+Only the admin grants and revokes permissions. Granting the zero address reverts, and a repeat grant or a revoke with no grant is a no-op. The admin's own permissions are implicit and cannot be revoked.
+
+The example grants `USERS` to the registrar and to a signing account, then revokes it from the account.
 
 ```ts
 import { MistClient, type AddressBook, type Hex } from "@mistcash/sdk";
@@ -41,6 +43,8 @@ console.log(await client.hasPermission(reserve, "USERS", signerService)); // fal
 
 ## Admin handover
 
+The handover has two steps: the admin nominates with `transferAdmin`, and the nominee accepts with `acceptAdmin`. Nominating the zero address cancels.
+
 ```ts
 import { MistClient, type Hex } from "@mistcash/sdk";
 
@@ -53,14 +57,16 @@ await client.transferAdmin(reserve, nextAdmin);
 await nextAdminClient.acceptAdmin(reserve);
 ```
 
-The handover has two steps. The admin nominates, and the nominee accepts. Nominating the zero address cancels. On acceptance:
+On acceptance:
 
-- Explicit grants survive. The new admin reviews them and revokes stale ones.
+- Explicit grants survive; the new admin reviews them and revokes stale ones.
 - The old admin's implicit permissions end, and its epochs move, so the registrar signatures it made stop working.
 
 ## Members
 
 `removeUser(reserve, index)` zeroes a member's leaf and pushes the new users root to the Chamber. The index comes from the `UserRegistered` event or from `registeredUserLeaves(reserve)`.
+
+The example finds the index by recomputing the member's leaf, then removes it.
 
 ```ts
 import { MistClient, type Hex } from "@mistcash/sdk";
@@ -82,18 +88,20 @@ await client.removeUser(reserve, BigInt(index));
 
 - Removal takes full effect within 10 minutes, the zkState root grace.
 - Removing the last user reverts with `Reserve: last user`.
-- A removed member's `spend` fails with `This reserve no longer lists you as a member: join it again.` Re-joining needs a new signature, because removal moves the leaf's nonce.
-- A spend at a Reserve with members proves against every slot, removed ones included. `getEvents` must serve all of the Reserve's `UserRegistered` and `UserRemoved` events.
+- A removed member's `spend` fails with `This reserve no longer lists you as a member: join it again.`; re-joining needs a new signature, because removal moves the leaf's nonce.
+- A spend at a Reserve with members proves against every slot, removed ones included, so `getEvents` must serve all of the Reserve's `UserRegistered` and `UserRemoved` events.
 
 `revokeRegistration(reserve, leaf)` voids every outstanding registrar signature for `leaf`, by any signer. It takes no deadline and needs `USERS`.
 
 ## Screener, assets and key
 
-`setReserveScreener(reserve, screener)` needs `SCREENING`. It calls `Reserve.setScreener`, which tells the Chamber. The zero address means no screener. [Deposits](/sdk/deposits/) covers the screener's own calls.
+`setReserveScreener(reserve, screener)` needs `SCREENING`. It calls `Reserve.setScreener`, which tells the Chamber, and the zero address means no screener. [Deposits](/sdk/deposits/) covers the screener's own calls.
 
-`setAssetMinDeposit(reserve, asset, minDeposit)` needs `ASSETS`. A minimum above 0 lists the asset, and 0 delists it. Nothing is depositable until listed.
+`setAssetMinDeposit(reserve, asset, minDeposit)` needs `ASSETS`. A minimum above 0 lists the asset and 0 delists it, and nothing is depositable until the asset is listed.
 
-`updateAuditorKey(reserve, keyHash, keyInputPoint)` needs `METADATA`. It rotates the Reserve's auditor key and config.
+`updateAuditorKey(reserve, keyHash, keyInputPoint)` needs `METADATA` and rotates the Reserve's auditor key and config.
+
+The example lists `book.token` with a minimum deposit of `10n ** 15n` and sets a screener.
 
 ```ts
 import { MistClient, type AddressBook, type Hex } from "@mistcash/sdk";
@@ -126,4 +134,4 @@ console.log(opened?.owner, opened?.plaintext);
 
 `registerReserve(admin, keyHash, keyInputPoint)` deploys and registers a Reserve, and only the Chamber owner can call it.
 
-The SDK does not wrap the guardian's pauses, the verifier and ownership timelocks or `setGuardian`. Those are owner and guardian operations, done through a Safe. Their ABIs are in `ABIS.Chamber`, and the client only reads the pause flags.
+The SDK does not wrap the guardian's pauses, the verifier and ownership timelocks or `setGuardian`: those are owner and guardian operations, done through a Safe. Their ABIs are in `ABIS.Chamber`, and the client only reads the pause flags.

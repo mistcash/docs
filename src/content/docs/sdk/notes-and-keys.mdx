@@ -5,7 +5,7 @@ sidebar:
   order: 4
 ---
 
-The client holds a wallet's notes and key exchanges in memory and nothing more. A host that keeps either across sessions persists them itself.
+The client holds a wallet's notes and key exchanges in memory and nothing more, so a host that keeps either across sessions persists them itself.
 
 ## Identities
 
@@ -18,7 +18,7 @@ An identity is a name that decides who owns a note.
 
 `isMist(id)` tells the two apart, `account(id)` strips the `(MIST)` suffix, and `ownerOf` computes the owner. [Private transfers and withdrawals](/sdk/transfers/) covers what each kind means for who submits.
 
-`secretOf` is a synchronous `(id) => string` and returns a decimal string below the field order. The SDK's helper returns `keccak256(privateKey) >> 8`, which is for development only. A browser wallet never exposes its private key, so an application derives the secret from a wallet signature. The signature call is asynchronous, so the host obtains it first and the callback returns the stored value. The same identity must always yield the same secret, or its notes become unspendable.
+`secretOf` is a synchronous `(id) => string` that returns a decimal string below the field order. The SDK's helper returns `keccak256(privateKey) >> 8`, which is for development only: a browser wallet never exposes its private key, so an application derives the secret from a wallet signature. That signature call is asynchronous, so the host obtains it first and the callback returns the stored value. The same identity must always yield the same secret, or its notes become unspendable.
 
 ## The note model
 
@@ -50,15 +50,15 @@ interface Note {
 
 A note is spendable when it is not `spent`, has no `screening` and belongs to the identity at the Reserve. `client.unspent(reserve, id)` lists those notes and `client.total()` sums the unspent ones.
 
-Reserve addresses compare as strings, in `notes` and in the `ukx` keys. The host passes each Reserve in one casing throughout.
+Reserve addresses compare as strings, in `notes` and in the `ukx` keys, so the host passes each Reserve in one casing throughout.
 
-A spend records the notes it creates in `client.notes`: the change note and the recipient's note, each under its own identity. The SDK has no way to find a note created for someone else, because the protocol defines no note discovery. A recipient in another client needs the sender to pass the note's `blinding` and `amount` over a channel of its own, and adds a `Note` to its `client.notes`.
+A spend records the notes it creates in `client.notes`: the change note and the recipient's note, each under its own identity. The SDK has no way to find a note created for someone else, because the protocol defines no note discovery. A recipient in another client needs the sender to pass the note's `blinding` and `amount` over a channel of its own, and then adds a `Note` to its `client.notes`.
 
 ## Key exchanges
 
-At a Reserve with members, a member's `join` produces a key exchange, `ukx`. The client keeps it as `client.ukx["<reserve>:<mistAddr>"]`. `isMember(reserve, id)` is true when that entry exists. Without it the client cannot prove membership, and the member joins again. Notes are unaffected, because a note's owner is the MIST Address and not the key exchange.
+At a Reserve with members, a member's `join` produces a key exchange, `ukx`, which the client keeps as `client.ukx["<reserve>:<mistAddr>"]`. `isMember(reserve, id)` is true when that entry exists. Without it the client cannot prove membership and the member joins again, but notes are unaffected, because a note's owner is the MIST Address and not the key exchange.
 
-A key holder's client reads the same map. `openPayload` tries each `ukx` entry of a Reserve, so the key holder fills the map with the members' key exchanges.
+A key holder's client reads the same map: `openPayload` tries each `ukx` entry of a Reserve, so the key holder fills the map with the members' key exchanges.
 
 ## Key indices
 
@@ -69,7 +69,7 @@ Each member spend carries a key index from 0 to 255, and the Chamber files the s
 - A spend at a Reserve without members uses no recorded index.
 - Used indices persist through the `store`, under `mist:keyIndices`. The client merges into the stored map and never overwrites it, so two clients sharing one store do not erase each other's indices.
 
-Call `restoreKeyIndices()` once at startup when a `store` is passed. `spend` also re-reads the store before it draws. Without the startup call, a reload begins with an empty set and can draw an index already spent, and the Chamber reverts the spend.
+Call `restoreKeyIndices()` once at startup when a `store` is passed; `spend` also re-reads the store before it draws. Without the startup call, a reload begins with an empty set and can draw an index already spent, and the Chamber reverts the spend.
 
 ```ts
 import { MistClient } from "@mistcash/sdk";
@@ -88,7 +88,7 @@ await client.restoreKeyIndices();
 | Used key indices | `client.usedKeyIndices`, mirrored to `store` | The client, through the `store` |
 | The MIST secret | `secretOf` | The host's wallet derivation |
 
-`notes` holds `bigint` amounts, which `JSON.stringify` rejects. A host converts them on the way out and back.
+`notes` holds `bigint` amounts, which `JSON.stringify` rejects, so a host converts them on the way out and back, as this save and restore of `notes` and `ukx` does.
 
 ```ts
 import type { MistClient, Note } from "@mistcash/sdk";

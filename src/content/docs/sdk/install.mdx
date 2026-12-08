@@ -5,7 +5,7 @@ sidebar:
   order: 1
 ---
 
-`@mistcash/sdk` installs from npm with `viem` as a peer dependency. Node runs it with no configuration. A browser app passes the prover's WebAssembly file to the loader explicitly.
+`@mistcash/sdk` installs from npm with `viem` as a peer dependency. Node runs it with no configuration, while a browser app passes the prover's WebAssembly file to the loader explicitly.
 
 ```bash
 npm install @mistcash/sdk viem
@@ -24,7 +24,7 @@ Version 0.6 is a rewrite, with a different API from the legacy 0.5 SDK. The pack
 | `@mistcash/sdk/mist-webgpu.wasm` | The WebGPU build of the same prover. Also served as `@mistcash/sdk/wasm/mist-webgpu.wasm` |
 | `@mistcash/sdk/circuit.json` | The record of what the wasm was built from |
 
-The root entry exports these groups.
+The root entry exports the following groups.
 
 | Group | Exports |
 | --- | --- |
@@ -36,11 +36,11 @@ The root entry exports these groups.
 | Proving | `buildSpendRequest`, `serializeSpendRequest`, `proveSpend`, `foldCiphertext`, `randomKeyIndex`, `pickUnusedKeyIndex`, `ProverAdapter` |
 | Types | `Hex`, `Note`, `PendingDeposit`, `DepositStatus`, `ChainAdapter`, `SentTx`, `TxReceipt`, `MistCallbacks`, `StorageAdapter` |
 
-`ABIS` holds the ABI of each of the five contracts as human-readable signatures. `CORE_ABI` is the subset a host's chain adapter needs, with the deposit-screening functions included.
+`ABIS` holds the ABI of each of the five contracts as human-readable signatures, and `CORE_ABI` is the subset a host's chain adapter needs, including the deposit-screening functions.
 
 ## Prover entry points
 
-`loadProver` returns a `FullProverAdapter`: `{ hash2, hash3, spend, decrypt }`. Its source argument is one of four things.
+`loadProver` returns a `FullProverAdapter`, `{ hash2, hash3, spend, decrypt }`, and takes its source in one of four forms.
 
 | Source | Call | Use when |
 | --- | --- | --- |
@@ -56,7 +56,7 @@ const prover = await loadProver();
 console.log(await prover.hash2("1", "2"));
 ```
 
-The default source resolves `new URL("../wasm/mist.wasm", import.meta.url)` at runtime. A bundler cannot see that string, so in a built app the file is usually not emitted and the request returns 404. A bundled app passes the URL or the bytes.
+The default source resolves `new URL("../wasm/mist.wasm", import.meta.url)` at runtime. A bundler cannot see that string, so in a built app the file is usually not emitted and the request returns 404; a bundled app therefore passes the URL or the bytes.
 
 ```ts
 // Vite
@@ -76,25 +76,25 @@ const bytes = new Uint8Array(await (await fetch(wasmUrl)).arrayBuffer());
 const prover = await loadProver(bytes);
 ```
 
-On Vite, either pass the URL as above or exclude the SDK from dependency pre-bundling with `optimizeDeps: { exclude: ["@mistcash/sdk"] }`. On webpack 5 and Next.js, a static import of the wasm file yields a hashed URL to pass to `loadProver`. Load the prover in a client-side effect, not during render and not on the server.
+On Vite, either pass the URL as above or exclude the SDK from dependency pre-bundling with `optimizeDeps: { exclude: ["@mistcash/sdk"] }`. On webpack 5 and Next.js, a static import of the wasm file yields a hashed URL to pass to `loadProver`. In every case, load the prover in a client-side effect, not during render and not on the server.
 
 If loading fails, the error names the path or URL it tried and says to pass a source.
 
-The SDK does not inline the wasm as base64. That would add about 26 MB to every bundle, tie the wasm's cache lifetime to the JavaScript's and force a full decode in memory in place of streaming instantiation. A self-contained bundle base64-encodes the file itself and passes the decoded bytes.
+The SDK does not inline the wasm as base64, because that would add about 26 MB to every bundle, tie the wasm's cache lifetime to the JavaScript's and force a full decode in memory in place of streaming instantiation. A self-contained bundle base64-encodes the file itself and passes the decoded bytes.
 
 ## Server-side rendering
 
-`import { MistClient } from "@mistcash/sdk"` is safe during server-side rendering: the root entry pulls in no wasm and no Go runtime. `@mistcash/sdk/prover` is imported from client code only. The `node` export condition keeps `node:fs` out of browser bundles.
+`import { MistClient } from "@mistcash/sdk"` is safe during server-side rendering, because the root entry pulls in no wasm and no Go runtime. Import `@mistcash/sdk/prover` from client code only; the `node` export condition keeps `node:fs` out of browser bundles.
 
 ## One prover per page
 
-The Go runtime registers as `globalThis.Go`, and the prover's exports land on `globalThis`. Two provers in one page collide, and that includes `mist.wasm` next to `mist-webgpu.wasm`. `loadProver` memoizes one instance, so a second call returns the first and ignores its source. A failed load clears the memo and a retry can succeed.
+The Go runtime registers as `globalThis.Go`, and the prover's exports land on `globalThis`, so two provers in one page collide, including `mist.wasm` next to `mist-webgpu.wasm`. `loadProver` memoizes one instance: a second call returns the first and ignores its source. A failed load clears the memo, so a retry can succeed.
 
 ## The wasm assets and circuit.json
 
-The wasm files embed the proving key. The proving key must match the verifier deployed on the target chain. A mismatched wasm still produces proofs, and the Chamber rejects each one at `handleZkp`.
+The wasm files embed the proving key, which must match the verifier deployed on the target chain. A mismatched wasm still produces proofs, but the Chamber rejects each one at `handleZkp`.
 
-`circuit.json` records what the shipped wasm was built from.
+`circuit.json` records what the shipped wasm was built from, in these fields.
 
 | Field | Meaning |
 | --- | --- |
@@ -113,4 +113,4 @@ console.log(circuit.core.commit, circuit.sha256);
 
 The SDK's pack step refuses to publish a wasm whose checksum or circuit commit differs from `circuit.json`. The sizes above come from the `circuit.json` in the SDK repository.
 
-On Node, `loadProver()` took about 0.15 s on a development laptop (Node 25.2.1, macOS, four runs between 0.14 s and 0.16 s). That was measured for these pages and is not a browser figure.
+On Node, `loadProver()` took about 0.15 s on a development laptop (Node 25.2.1, macOS, four runs between 0.14 s and 0.16 s). The figure was measured for these pages and is not a browser figure.

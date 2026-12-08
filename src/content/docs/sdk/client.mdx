@@ -5,7 +5,7 @@ sidebar:
   order: 3
 ---
 
-`MistClient` is a stateful gateway. The host injects the addresses, the chain transport, the prover and the key lookups, and the client turns them into deposits, spends, registrations and Reserve administration.
+`MistClient` is a stateful gateway: the host injects the addresses, the chain transport, the prover and the key lookups, and the client turns them into deposits, spends, registrations and Reserve administration.
 
 ## Address book
 
@@ -46,7 +46,7 @@ new MistClient({ book, chainId, chain, prover, callbacks, store, secretOf, addre
 | `secretOf` | `(id) => string` | The MIST secret of an identity. Without it, a call that needs one throws `MistClient: secretOf not configured` |
 | `addressOf` | `(name) => Hex` | The address behind a public account name. Without it, a call that needs one throws `MistClient: addressOf not configured` |
 
-An identity is a name. `alice` is a public account, owned by its address. `alice (MIST)` is a private MIST identity, owned by a MIST Address derived from `secretOf`. [Notes and keys](/sdk/notes-and-keys/) covers both.
+An identity is a name: `alice` is a public account, owned by its address, and `alice (MIST)` is a private MIST identity, owned by a MIST Address derived from `secretOf`. [Notes and keys](/sdk/notes-and-keys/) covers both.
 
 The client's public state is `book`, `chainId`, `chain`, `prover`, `callbacks`, `store`, `notes`, `ukx` and `usedKeyIndices`.
 
@@ -68,22 +68,22 @@ interface ChainAdapter {
 
 ### sendTransaction
 
-The host owns signing, simulation, gas and waiting. The client calls `sendTransaction` for every write. A receipt with `status` of `reverted` fails the call with `MistClient: <function> reverted (<hash>)`, before `onTx` fires and before the client changes any local state. An adapter that leaves `status` out must throw on a revert itself. Otherwise the client records a membership or a spend that never happened.
+The host owns signing, simulation, gas and waiting, and the client calls `sendTransaction` for every write. A receipt with `status` of `reverted` fails the call with `MistClient: <function> reverted (<hash>)`, before `onTx` fires and before the client changes any local state. An adapter that leaves `status` out must throw on a revert itself, or the client records a membership or a spend that never happened.
 
-`receipt.logs` is required.
+`receipt.logs` is required:
 
 - `deposit` reads its own `NoteAppended` or `DepositQueued` event from the logs. `spend` reads `NoteAppended`.
 - An adapter that cannot return logs returns the deposit call's `(noteHash, depositId)` as `result` instead.
 - With neither, `deposit` stops after the approve and before any funds move.
-- When one receipt carries several Chamber notes, as a bundled transaction does, `result` picks this deposit's note. Without a `result` in that case, `deposit` refuses to guess.
+- When one receipt carries several Chamber notes, as a bundled transaction does, `result` picks this deposit's note, and without a `result` `deposit` refuses to guess.
 
-The adapter also decides who submits. [Private transfers and withdrawals](/sdk/transfers/) shows a spend sent from a relayer account.
+The adapter also decides who submits; [Private transfers and withdrawals](/sdk/transfers/) shows a spend sent from a relayer account.
 
 ### getEvents
 
-`getEvents` serves three events.
+`getEvents` serves three events:
 
-- `UserRegistered` and `UserRemoved` on a Reserve, which build the users tree a spend proves against. A Reserve with members needs every one of them. `registeredUserLeaves` throws on a missing registration, and `spend` refuses before proving when it holds fewer leaves than the Reserve's `registeredUsersCount`.
+- `UserRegistered` and `UserRemoved` on a Reserve, which build the users tree a spend proves against. A Reserve with members needs every one of them: `registeredUserLeaves` throws on a missing registration, and `spend` refuses before proving when it holds fewer leaves than the Reserve's `registeredUsersCount`.
 - `DepositQueued` on the Chamber, which `queuedDeposits` reads.
 
 ## Callbacks
@@ -104,4 +104,4 @@ interface StorageAdapter {
 }
 ```
 
-`localStorage`, a `Map` wrapper or a database wrapper all fit. The client writes one key, `mist:keyIndices`. It does not store notes or key exchanges.
+`localStorage`, a `Map` wrapper or a database wrapper all fit. The client writes one key, `mist:keyIndices`, and stores neither notes nor key exchanges.
