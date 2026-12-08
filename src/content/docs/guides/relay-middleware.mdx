@@ -5,13 +5,13 @@ sidebar:
   order: 1
 ---
 
-A relayer submits MIST spends so the sender's address never signs them, and pays their gas. A relay middleware pays the relayer back out of the withdrawal itself. The sender binds the terms into the proof through the `tx_payload` public input, and a contract enforces them on chain. No one, the relayer included, can change them after proving.
+A relayer submits MIST spends on a sender's behalf, so the sender's address never signs them, and pays their gas. A relay middleware pays the relayer back out of the withdrawal itself: the sender binds the terms into the proof through the `tx_payload` public input, and a contract enforces them on chain, so no one, the relayer included, can change them after proving.
 
-The middleware is an application contract and is not part of core. Core pays no relayer.
+The middleware is an application contract and is not part of core, and core pays no relayer.
 
 ## How it works
 
-MIST does a regular withdrawal, to the middleware contract. The sender encodes three terms into `txPayload`:
+The spend is a regular MIST withdrawal whose recipient is the middleware contract. The sender encodes three terms into `txPayload`:
 
 ```solidity
 txPayload = uint256(keccak256(abi.encode(swapToFeeAmount, relayerFee, finalRecipient))) >> 8;
@@ -21,9 +21,9 @@ txPayload = uint256(keccak256(abi.encode(swapToFeeAmount, relayerFee, finalRecip
 - `relayerFee`: how much native gas the relayer gets.
 - `finalRecipient`: who gets everything else.
 
-The shift keeps the hash below the BN254 field order, as every public input must be (see [Public inputs](/circuits/public-inputs/)). The contract gets the terms as call arguments and checks them with one hash.
+The shift keeps the hash below the BN254 field order, as every public input must be (see [Public inputs](/circuits/public-inputs/)), and the contract receives the terms as call arguments and checks them with one hash.
 
-The middleware wraps the whole MIST transaction. Its calldata holds the proof, whose withdrawal names the middleware as `withdraw_to`. In one transaction it:
+The middleware wraps the whole MIST transaction: its calldata holds the proof, whose withdrawal names the middleware as `withdraw_to`. In one transaction it:
 
 1. Checks `txPayload` against the terms, that the spend withdraws its asset to the middleware, and that `swapToFeeAmount` does not exceed the withdrawal.
 2. Calls `Chamber.handleZkp` and receives the withdrawn asset.
@@ -35,11 +35,11 @@ If the swap returns less than `relayerFee`, the transaction reverts, so the rela
 
 The middleware handles withdrawals and public fee payments. A private send pays the recipient with a note and withdraws nothing, so it pays its relay with a separate fee withdrawal through the middleware.
 
-The middleware is the caller of `handleZkp`, so the spend must carry `auth_done = 1`: its notes belong to a MIST Address. A spend with `auth_done = 0` requires the caller to be the owner, and the middleware is not.
+The middleware is the caller of `handleZkp`, so the spend must carry `auth_done = 1` and its notes must belong to a MIST Address. A spend with `auth_done = 0` requires the caller to be the notes' owner, which the middleware is not.
 
 ## The contract
 
-This version swaps on a Uniswap v4 pool of native gas (`currency0`) and the withdrawn asset (`currency1`), and pays the fee in native gas. The source is [`RelayRouter.sol`](https://github.com/shramee/agentic-markets/blob/5a5ecbc7bef7c03fccb018824e21b538f573e681/contracts/src/RelayRouter.sol), with a [design note](https://github.com/shramee/agentic-markets/blob/5a5ecbc7bef7c03fccb018824e21b538f573e681/docs/relay-middleware.md).
+This version swaps on a Uniswap v4 pool of native gas (`currency0`) and the withdrawn asset (`currency1`), and pays the fee in native gas. The full source follows, and is published as [`RelayRouter.sol`](https://github.com/shramee/agentic-markets/blob/5a5ecbc7bef7c03fccb018824e21b538f573e681/contracts/src/RelayRouter.sol), with a [design note](https://github.com/shramee/agentic-markets/blob/5a5ecbc7bef7c03fccb018824e21b538f573e681/docs/relay-middleware.md).
 
 ```solidity
 // SPDX-License-Identifier: MIT
@@ -204,7 +204,7 @@ contract RelayRouter is IUnlockCallback {
 
 ## The sender
 
-Compute the payload with the same encoding, and spend to the middleware with it. The withdrawal is the amount for the recipient plus `swapToFeeAmount`. See [Private transfers and withdrawals](/sdk/transfers/) for `spend`.
+To relay a withdrawal, compute the payload with the same encoding and pass it to `spend` with the middleware as `withdrawTo`. The withdrawal is the amount for the recipient plus `swapToFeeAmount`; see [Private transfers and withdrawals](/sdk/transfers/) for `spend`.
 
 ```ts
 import { encodeAbiParameters, keccak256 } from "viem";
@@ -233,7 +233,7 @@ await client.spend({
 });
 ```
 
-The client's `sendTransaction` adapter (see [Client](/sdk/client/#sendtransaction)) receives the `handleZkp` calldata. Instead of sending it to the Chamber, it hands the calldata to the relayer with the terms, and returns the receipt of the relayer's transaction. `spend` reads `NoteAppended` from that receipt to record the change note.
+The client's `sendTransaction` adapter (see [Client](/sdk/client/#sendtransaction)) receives the `handleZkp` calldata. Instead of sending it to the Chamber, the adapter hands the calldata to the relayer with the terms and returns the receipt of the relayer's transaction, from which `spend` reads `NoteAppended` to record the change note.
 
 ## The relayer
 
@@ -270,10 +270,10 @@ await wallet.writeContract({
 });
 ```
 
-Simulating the call first costs the relayer nothing when a proof or the terms are wrong.
+A relayer that simulates the call first pays nothing when a proof or the terms are wrong.
 
 ## Notes
 
-- **The proof binds the terms, not the relayer.** Anyone who submits the call is paid `relayerFee`. To pay one relayer only, add it to the encoded terms.
-- **Swap price.** The swap sells exactly `swapToFeeAmount` with no price limit beyond the fee check. If the price moves, the recipient gets less native gas, never less than zero, and the relayer still gets `relayerFee` or the call reverts.
-- **Hedera.** Inside the EVM, native value counts in tinybars (8 decimals), while JSON-RPC counts weibars (18). Quote `relayerFee` in tinybars. Sending native value to an address that has no Hedera account creates one, which costs extra gas.
+- The proof binds the terms, not the relayer, so anyone who submits the call is paid `relayerFee`. To pay one relayer only, add it to the encoded terms.
+- The swap sells exactly `swapToFeeAmount` with no price limit beyond the fee check. If the price moves, the recipient gets less native gas, never less than zero, and the relayer still gets `relayerFee` or the call reverts.
+- On Hedera, native value counts in tinybars (8 decimals) inside the EVM, while JSON-RPC counts weibars (18), so quote `relayerFee` in tinybars. Sending native value to an address that has no Hedera account creates one, which costs extra gas.
