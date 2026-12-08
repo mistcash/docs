@@ -63,11 +63,11 @@ The circuit's private inputs, as declared in `core/circuits/src/primary.go`:
 A dummy is a note with amount 0.
 
 - **A dummy output** is an ordinary new note with amount 0. Its hash is appended like any other.
-- **A dummy input** still supplies a Merkle proof, and the circuit still folds it, but the result is discarded instead of compared with `transactions_root`. The dummy's blinding and Merkle proof are free.
+- **A dummy input** still supplies a Merkle proof, and the circuit still folds it, but the result is discarded instead of compared with `transactions_root`, so the dummy's blinding and Merkle proof are free.
 
-Three things about a dummy input are still pinned. Its custody is the spend's, by construction. Its asset address must equal the other input's. Its owner must pass the same authorisation rule as a real input.
+A dummy input is still pinned in three ways: its custody is the spend's by construction, its asset address must equal the other input's, and its owner must pass the same authorisation rule as a real input.
 
-The circuit asserts that at least one input is real (`in1Dummy * in2Dummy == 0`). A dummy's nullifier is derived and published like a real one, and the Chamber marks it spent. A prover therefore picks a fresh blinding for every dummy: a dummy whose nullifier is already spent makes the spend revert.
+The circuit asserts that at least one input is real (`in1Dummy * in2Dummy == 0`). A dummy's nullifier is derived and published like a real one, and the Chamber marks it spent, so a prover picks a fresh blinding for every dummy: a dummy whose nullifier is already spent makes the spend revert.
 
 ## The rules
 
@@ -78,7 +78,7 @@ Each row is an assertion in `PrimaryTransactionCircuit.Define`.
 | Range | Every amount fits in 120 bits: both input amounts, both output amounts and `withdraw_amount`. The conservation sum therefore cannot wrap around the field |
 | Conservation | `In1.Amount + In2.Amount == Out1Amt + Out2Amt + withdraw_amount` |
 | One asset | The second input's asset address equals the first input's. Outputs carry no asset field of their own: they are hashed with the first input's asset |
-| One custody | `H2(Chamber, Reserve)` is computed once and fed into every note hash and nullifier. There is no per-note Chamber or Reserve field, so every note in a spend has the same custody. Beyond that one `H2`, the rule costs no constraints |
+| One custody | `H2(Chamber, Reserve)` is computed once and fed into every note hash and nullifier. Because there is no per-note Chamber or Reserve field, every note in a spend has the same custody, and beyond that one `H2` the rule costs no constraints |
 | Membership | Each real input's Merkle fold equals `transactions_root`. Both inputs are proven against the same root, so both sit in the same transactions tree |
 | Nullifiers | Each input's nullifier is derived from the note and equals the public `nullifier_1` or `nullifier_2` |
 | Distinct nullifiers | `nullifier_1 != nullifier_2`, so one note cannot fill both input slots and double its value |
@@ -106,7 +106,7 @@ The gate is a `Select`, not a branch, so both modes have the same circuit shape 
 
 Neither mode can spend the other's notes. A wallet-owned note cannot be spent with `auth_done = 1`, because a 160-bit address is not an `H2(p, 0x6f776e6572)` image without a preimage. A MIST Address note cannot be spent with `auth_done = 0`, because the Chamber compares `owner` with a 160-bit caller address.
 
-Sender privacy holds only for notes owned by a MIST Address. A spend with `auth_done = 0` publishes its owner. That is how a middleware works: it owns notes as a contract, and only it can submit their spends.
+Sender privacy holds only for notes owned by a MIST Address, because a spend with `auth_done = 0` publishes its owner. A middleware works this way: it owns notes as a contract, and only it can submit their spends.
 
 ## Withdrawal binding
 
@@ -117,13 +117,13 @@ A spend withdraws when `withdraw_amount` is not 0.
 | `withdraw_amount` | 0 | Any amount that fits in 120 bits and satisfies conservation |
 | `withdraw_asset` | 0, so a private payment does not reveal its asset | The spend's asset |
 | `withdraw_reserve` | 0, so a private payment does not reveal its Reserve | The spend's Reserve, which the Chamber calls to pay out |
-| `withdraw_to` | Free, but bound by the proof | The recipient. The prover's choice, bound by the proof |
+| `withdraw_to` | Free, but bound by the proof | The recipient, chosen by the prover and bound by the proof |
 
-The circuit does not range-check `withdraw_to`. The Chamber rejects `withdraw_asset`, `withdraw_reserve` and `withdraw_to` at or above 2^160 with `address input out of range`, before it verifies the proof. Because the proof binds `withdraw_to`, a relayer that submits an `auth_done = 1` withdrawal cannot redirect it.
+The circuit does not range-check `withdraw_to`; instead the Chamber rejects `withdraw_asset`, `withdraw_reserve` and `withdraw_to` at or above 2^160 with `address input out of range`, before it verifies the proof. The proof binds `withdraw_to`, so a relayer that submits an `auth_done = 1` withdrawal cannot redirect it.
 
 ## What the circuit leaves to the Chamber
 
-A proof is a statement about notes and roots. These checks need on-chain state, so `Chamber.handleZkp` makes them:
+A proof is a statement about notes and roots, so `Chamber.handleZkp` makes the checks that need on-chain state:
 
 - **Spent nullifiers.** The circuit cannot know whether a nullifier was already used. The Chamber reverts with `transaction is spent`.
 - **Known roots.** `transactions_root` must be a root some transactions tree has had, and `state_root` must be the current zkState root or one superseded less than 10 minutes ago. A Reserve's first registration retires superseded roots at once: see [Reserve messaging](/circuits/reserve-messaging/#messaging-on-and-off).
