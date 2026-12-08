@@ -18,7 +18,7 @@ Each signature names its signer, so several signers can serve one Reserve.
 
 ## The signed message
 
-The registrar uses EIP-712:
+Registrations are EIP-712 typed data, with this domain and struct:
 
 | Part | Value |
 | --- | --- |
@@ -29,6 +29,8 @@ The registrar uses EIP-712:
 | `verifyingContract` | The registrar's address |
 | Struct type | `RegisterUser(address reserve,uint256 leaf,uint256 leafNonce,uint256 revocations,address signer,uint256 signerEpoch,uint256 deadline)` |
 | `REGISTER_USER_TYPEHASH` | `0x08047a61f834abacb9e6933736e7a17a949d36d81dc3bb91db74050ad7d1d06b` |
+
+Each struct field takes the value below when the call lands, and the last column says what changes it:
 
 | Field | Value when the call lands | Moves when |
 | --- | --- | --- |
@@ -44,7 +46,7 @@ The registrar uses EIP-712:
 
 `registerUserDigest(reserve, leaf, signer, deadline)` returns the digest to sign, with the three counters filled in at their current values: `keccak256("\x19\x01" || domainSeparator() || structHash)`.
 
-A signer can produce the same digest with viem's `signTypedData`. This assumes `publicClient`, `walletClient`, `account`, `reserve`, `registrar`, `leaf` and `deadline` are already defined:
+A signer can produce the same digest with viem's `signTypedData`; the example assumes `publicClient`, `walletClient`, `account`, `reserve`, `registrar`, `leaf` and `deadline` are already defined:
 
 ```ts
 import { keccak256, parseAbi, toHex } from "viem";
@@ -101,7 +103,7 @@ function registerUser(
 ) external returns (uint256);
 ```
 
-Anyone can call it. It checks, in order:
+Anyone can call `registerUser`, which checks, in order:
 
 | Check | Revert |
 | --- | --- |
@@ -111,9 +113,9 @@ Anyone can call it. It checks, in order:
 
 A signature whose leaf nonce, revocation count or signer epoch has moved since it was made no longer matches the digest, and fails the last check.
 
-It then calls `Reserve(reserve).addUser(leaf)` and returns the leaf. The Reserve emits `UserRegistered(leaf, index, root)` with the index that `removeUser` needs, and pushes its new users root to the Chamber, which changes the shared zkState root.
+Once the checks pass, it calls `Reserve(reserve).addUser(leaf)` and returns the leaf. The Reserve emits `UserRegistered(leaf, index, root)` with the index that `removeUser` needs, and pushes its new users root to the Chamber, which changes the shared zkState root.
 
-Whoever holds a signature chooses when, before the deadline, the registration lands.
+Whoever holds a signature chooses when the registration lands, up to the deadline.
 
 ## What voids a signature
 
@@ -132,9 +134,9 @@ Whoever holds a signature chooses when, before the deadline, the registration la
 | An account with no code | ECDSA only. A malformed signature reverts with its reason: `Registrar: bad signature length` (not 65 bytes), `Registrar: malleable signature` (`s` above half the curve order) or `Registrar: bad signature v` (not 27 or 28) |
 | A contract | ECDSA first. If that does not recover the signer, ERC-1271: `isValidSignature(digest, signature)` must return `0x1626ba7e`. Only the first return word is read |
 
-The branch is chosen by whether `signer` has code when the call lands. An account with an EIP-7702 delegation has code, so a malformed ECDSA signature from it falls through to ERC-1271 instead of reverting with its reason.
+The registrar picks the branch by whether `signer` has code when the call lands. An account with an EIP-7702 delegation has code, so a malformed ECDSA signature from it falls through to ERC-1271 instead of reverting with its reason.
 
-ECDSA is implemented in the contract because the Paris EVM target lacks `mcopy`. The signature is ECDSA over secp256k1 and is not post-quantum.
+The contract implements ECDSA itself because the Paris EVM target lacks `mcopy`. The signatures are ECDSA over secp256k1, so they are not post-quantum.
 
 :::caution[ERC-1271 signers are trusted]
 The registrar accepts whatever a `USERS` holder with code approves. Grant `USERS` only to contracts whose `isValidSignature` cannot approve arbitrary digests.
@@ -148,4 +150,4 @@ function revoke(address reserve, uint256 leaf) external;
 
 Any `USERS` holder on `reserve` can call it, or it reverts with `Registrar: missing users permission`. It increments `revocations(reserve, leaf)` and emits `SignaturesRevoked(reserve, leaf, revocations)`. Every signature for that leaf made before the call stops working, whoever signed it.
 
-Removing a member is not done here: a `USERS` holder calls `Reserve.removeUser(index)` directly. See [Reserve](/contracts/reserve/#users-tree).
+Removal does not go through the registrar: a `USERS` holder calls `Reserve.removeUser(index)` directly. See [Reserve](/contracts/reserve/#users-tree).

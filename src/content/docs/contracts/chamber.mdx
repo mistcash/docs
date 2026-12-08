@@ -5,9 +5,11 @@ sidebar:
   order: 2
 ---
 
-The Chamber is the state engine: it takes deposits, verifies each spend and applies it, and keeps the record of notes. It holds no assets. Every asset sits in a Reserve, and the Chamber moves it only by calling that Reserve.
+This page documents `Chamber.sol`, the state engine that takes deposits, verifies and applies each spend, and keeps the record of notes. The Chamber holds no assets: every asset sits in a Reserve, and the Chamber moves it only by calling that Reserve.
 
 ## Constants
+
+The Chamber fixes these limits and delays:
 
 | Constant | Value | Meaning |
 | --- | --- | --- |
@@ -19,9 +21,11 @@ The Chamber is the state engine: it takes deposits, verifies each spend and appl
 | `SPEND_PAUSE_MAX` | 3 days | Length of one spend pause |
 | `SPEND_PAUSE_COOLDOWN` | 7 days | Minimum gap between the end of one spend pause and the next |
 
-The Chamber is an ERC-1967 UUPS proxy over a `Chamber` implementation, and the proxy address is the Chamber. `initialize(owner_, verifier_, guardian_)` sets it up once, in the transaction that deploys the proxy, and the implementation itself cannot be initialized. `chamberId` is `H2(block.chainid, address(this))` of the proxy, set in `initialize` and kept by every upgrade. `initialize` reverts with `invalid verifier` if the verifier address has no code. A non-zero `guardian_` is set at once and emits `GuardianSet`; zero leaves the Chamber with no guardian until the owner sets one.
+The Chamber is an ERC-1967 UUPS proxy over a `Chamber` implementation, and the proxy address is the Chamber. `initialize(owner_, verifier_, guardian_)` runs once, in the transaction that deploys the proxy, and cannot run on the implementation itself. It sets `chamberId` to `H2(block.chainid, address(this))` of the proxy, a value every upgrade keeps, and reverts with `invalid verifier` if the verifier address has no code. A non-zero `guardian_` takes effect at once and emits `GuardianSet`; zero leaves the Chamber with no guardian until the owner sets one.
 
 ## Deposits
+
+`deposit` has two overloads. The second adds `refundTo`, the address a screener's rejection refunds.
 
 ```solidity
 function deposit(
@@ -40,7 +44,7 @@ function deposit(
 ) external returns (uint256 noteHash, uint256 depositId);
 ```
 
-A deposit takes no proof. The depositor approves the Reserve, not the Chamber, for `amount` of the asset. The `refundTo` overload first rejects a zero `refundTo`. The Chamber then checks, in order:
+A deposit takes no proof. The depositor first approves the Reserve, not the Chamber, for `amount` of the asset. The `refundTo` overload rejects a zero `refundTo` before anything else, and the Chamber then checks, in order:
 
 1. Inflows are not paused (`Chamber: inflows paused`).
 2. The Reserve is registered (`reserve is not registered`).
@@ -57,13 +61,13 @@ The note binds the received amount, so an asset that takes a fee on the incoming
 | No screener | The note is appended to the transactions tree at once and recorded in `assets` | `(noteHash, 0)` |
 | A screener | The deposit is queued under `depositId = ++depositCount`, and `DepositQueued` is emitted. The note stays out of the tree until the screener decides | `(noteHash, depositId)` |
 
-`refundTo` names who is refunded if the screener rejects the deposit. It cannot be zero (`Chamber: zero refundTo`). The four-argument form uses the depositor. A router that deposits for a user names the user, so a rejected deposit is never stranded behind a contract that cannot reclaim. `refundTo` matters only for a queued deposit, and a third party named there is paid only after the screener has seen the deposit.
+`refundTo` cannot be zero (`Chamber: zero refundTo`), and the four-argument form uses the depositor. A router that deposits for a user names the user, so a rejected deposit is never stranded behind a contract that cannot reclaim. `refundTo` matters only for a queued deposit, and a third party named there is paid only after the screener has seen the deposit.
 
-An owner commitment is single-use per Reserve, asset and amount. Once a note is in a tree, a second deposit with the same values gives the same note hash and reverts. At a screened Reserve, an identical deposit made while the first is still queued queues beside it, and approval admits only the first. Use a fresh blinding for every deposit.
+An owner commitment can be used once per Reserve, asset and amount: once a note is in a tree, a second deposit with the same values produces the same note hash and reverts. At a screened Reserve, an identical deposit made while the first is still queued queues beside it, and approval admits only the first. Use a fresh blinding for every deposit.
 
 ## Screening
 
-A Reserve's screener is an off-chain service, such as a KYT bot or an API relayer, that decides which deposits enter the transactions tree. Its decision is recorded with a `bytes32 evidence`, a commitment to the off-chain screening record, emitted per deposit. Screening is experimental and runs on entry only.
+A Reserve's screener is an off-chain service, such as a KYT bot or an API relayer, that decides which deposits enter the transactions tree. It records each decision with a `bytes32 evidence` value, a commitment to the off-chain screening record that the Chamber emits per deposit. Screening is experimental and runs on entry only. These functions carry it out:
 
 ```solidity
 function approveDeposits(uint256[] calldata depositIds, bytes32 evidence) external;
@@ -80,12 +84,14 @@ function depositRefundTo(uint256 depositId) public view returns (address);
 | `reclaimDeposit` | Pending: the depositor only. Rejected: the depositor or `refundTo` | A pending deposit returns to the depositor. A rejected one goes to `depositRefundTo(id)`, which is `refundTo` if one was named and the depositor otherwise. Emits `DepositReclaimed`. Never paused |
 | `setDepositRefundTo` | The depositor | Changes a pending deposit's `refundTo`, which cannot be zero, and emits `DepositRefundToSet`. Reverts with `Chamber: not pending` once the screener has decided |
 
-- **The screener is read at decision time.** A batch reverts with `Chamber: only reserve screener` if the caller is not the current screener of a pending deposit in it. A new screener therefore decides every deposit still waiting. With no screener set, waiting deposits can only be reclaimed.
-- **The queue is keyed by deposit id,** not by note hash. A note hash is public in the deposit calldata, so a hash-keyed queue would let anyone block a deposit by queueing the same note first. Duplicate notes may queue side by side, and approval admits only the first.
-- **A screener cannot take funds.** It can keep a note out of the tree, but a pending deposit always returns to its depositor, and a rejected one to the `refundTo` the depositor chose.
+- The Chamber reads the screener at decision time: a batch reverts with `Chamber: only reserve screener` if the caller is not the current screener of a pending deposit in it. A new screener therefore decides every deposit still waiting, and with no screener set, waiting deposits can only be reclaimed.
+- The queue is keyed by deposit id, not by note hash. A note hash is public in the deposit calldata, so a hash-keyed queue would let anyone block a deposit by queueing the same note first. Duplicate notes may queue side by side, and approval admits only the first.
+- A screener cannot take funds. It can keep a note out of the tree, but a pending deposit always returns to its depositor, and a rejected one to the `refundTo` the depositor chose.
 - `pendingDeposits(id)` returns `(depositor, status, reserve, asset, amount, noteHash)`, with status `None`, `Pending` or `Rejected`. Approval and reclaim clear the record, so `None` also covers settled and unknown ids.
 
 ## Spends
+
+`handleZkp` takes the proof, the 14 public inputs and the auditor commitments.
 
 ```solidity
 function handleZkp(
@@ -95,7 +101,7 @@ function handleZkp(
 ) external returns (PublicParams memory params);
 ```
 
-One function settles every spend: a private payment, a withdrawal or both. It runs these steps in order and reverts at the first that fails:
+This one function settles every spend, whether a private payment, a withdrawal or both. It runs these steps in order and reverts at the first that fails:
 
 | Step | Check or effect | Revert |
 | --- | --- | --- |
@@ -111,15 +117,17 @@ One function settles every spend: a private payment, a withdrawal or both. It ru
 | 10 | Append `new_note_1`, then `new_note_2` | None in practice: a full tree rolls over |
 | 11 | If `withdraw_amount` is not 0: `Reserve(withdraw_reserve).withdraw(withdraw_to, withdraw_amount, withdraw_asset)` | The asset's transfer revert |
 
-- **No assets move on a private payment.** The withdrawal call is last, after every state write.
-- **Every spend appends two notes,** zero-amount outputs included, so spends look alike.
-- **The Reserve is not looked up.** The circuit binds `withdraw_reserve` to the custody of the spent notes. Every note under a Reserve's custody descends from deposits at that Reserve, which the Chamber registered: a spend's outputs inherit its inputs' custody.
-- **A filed spend** is stored as `privateTxCommitments(privateTxKey)`, which returns `(newNote1, newNote2, blockNumber, txIndex)`. `txIndex` is `newNote1`'s global index, and `newNote2` follows it. An identifier can be filed once, across every Reserve.
-- **Calling `handleZkp`** with `auth_done = 1` is open to anyone, so a relayer can submit it. Nothing in core pays the relayer. A relayer fee is **Planned**.
+- A private payment moves no assets, and the withdrawal call comes last, after every state write.
+- Every spend appends two notes, zero-amount outputs included, so spends look alike.
+- The Chamber does not look up the Reserve: the circuit binds `withdraw_reserve` to the custody of the spent notes. Every note under a Reserve's custody descends from deposits at that Reserve, which the Chamber registered, because a spend's outputs inherit its inputs' custody.
+- A filed spend is stored as `privateTxCommitments(privateTxKey)`, which returns `(newNote1, newNote2, blockNumber, txIndex)`. `txIndex` is `newNote1`'s global index, and `newNote2` follows it. An identifier can be filed once, across every Reserve.
+- Calling `handleZkp` with `auth_done = 1` is open to anyone, so a relayer can submit it. Nothing in core pays the relayer, and a relayer fee is **Planned**.
 
 `deposit`, `handleZkp`, `approveDeposits`, `rejectDeposits` and `reclaimDeposit` share one reentrancy guard.
 
 ## Reserve registry
+
+Reserves enter the registry through `registerReserve`, which only the Chamber owner can call.
 
 ```solidity
 function registerReserve(
@@ -129,11 +137,11 @@ function registerReserve(
 ) external onlyOwner returns (address);
 ```
 
-Only the Chamber owner registers a Reserve. `registerReserve` deploys a new `Reserve(admin_, address(this), keyHash_, keyInputPoint_)`, records it, and appends its zkState leaf `H3(reserve, H2(keyHash_, keyInputPoint_), 0)`, so the Reserve is spendable from its first block. It reverts with `invalid reserve admin` for a zero admin. After registration the Chamber owner holds no role on the Reserve: only its admin moves the admin role and grants permissions.
+`registerReserve` deploys a new `Reserve(admin_, address(this), keyHash_, keyInputPoint_)`, records it, and appends its zkState leaf `H3(reserve, H2(keyHash_, keyInputPoint_), 0)`, so the Reserve is spendable from its first block. It reverts with `invalid reserve admin` for a zero admin. After registration the Chamber owner holds no role on the Reserve: only the Reserve's admin moves the admin role and grants permissions.
 
 A new Reserve has no listed asset and no screener, so nothing is depositable until its `ASSETS` holder lists an asset. If an asset is listed before a screener is set, deposits made in between enter unscreened.
 
-A registered Reserve updates its own record through four setters. Each acts on `msg.sender`'s record and reverts with `Chamber: not a registered reserve` for any other caller:
+A registered Reserve updates its own record through four setters. Each acts on the record of `msg.sender` and reverts with `Chamber: not a registered reserve` for any other caller:
 
 | Setter | Called from | Effect |
 | --- | --- | --- |
@@ -157,4 +165,4 @@ A registered Reserve updates its own record through four setters. Each acts on `
 | `isRegisteredReserve(reserve)` | Whether this Chamber registered the address |
 | `spendsPaused()`, `spendPausedUntil()`, `inflowsPaused()`, `guardian()` | Pause state. See [Roles and security](/contracts/roles-and-security/) |
 
-The transactions-tree and zkState views are on [Trees and roots](/contracts/trees-and-roots/).
+[Trees and roots](/contracts/trees-and-roots/) documents the transactions-tree and zkState views.
