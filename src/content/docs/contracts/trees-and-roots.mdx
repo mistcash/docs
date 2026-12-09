@@ -43,7 +43,7 @@ Two ways to build a proof:
 1. **Ask the Chamber.** Read the index with `noteIndexPlusOne(note) - 1`, then call `merkleProof(index)`. The proof matches `txTreeRoot(treeId)` at the block it was read.
 2. **Rebuild the tree.** Tree `t` holds global indices `t * capacity` up to `(t + 1) * capacity - 1`. Read them with `getTxArray(t * capacity, limit)` in pages, or from `NoteAppended` events, and build the tree off-chain with the same `HM4` rule. A wallet that rebuilds keeps working as the tree grows, and reveals nothing about which note it wants.
 
-Asking the Chamber for one note's proof tells the node operator which note the caller is interested in. Rebuilding the tree from all its leaves does not.
+Asking the Chamber for one note's proof tells the node operator which note the caller is interested in.
 
 ## The zkState tree
 

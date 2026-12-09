@@ -20,7 +20,7 @@ MIST has one Chamber per network, any number of Reserves, one circuit and a gene
 | PrimaryTransactionCircuit | The one circuit. Every spend is a proof of it | `primary.go` |
 | Middleware | A contract that owns notes and adds its own rules before it spends them. The Chamber supports middlewares through ordinary note ownership. None exists yet | Not part of core |
 
-The contracts are in `core/contracts/src` and the circuit is in `core/circuits/src`. [Contracts](/contracts/) and [Circuits](/circuits/) cover each in turn.
+The contracts are in `core/contracts/src` and the circuit is in `core/circuits/src`. [Contracts](/contracts/) and [Circuits](/circuits/) cover each.
 
 ## Separate custody
 
@@ -43,8 +43,6 @@ Funds never touch the Chamber. ERC-20 `Transfer` events show only movements to a
 - **Pending deposits.** Deposits waiting for a screener, keyed by deposit id, each with an optional refund address.
 - **Private transaction records.** The identifier and the six published commitment elements of each spend that has them.
 - **Pause state.** The guardian, whether inflows are paused and until when spends are paused.
-
-The zkState tree and each transactions tree have depth 10 and four children per node.
 
 ## Cryptography
 
