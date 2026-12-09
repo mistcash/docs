@@ -23,7 +23,7 @@ function withdraw(address to, uint256 amount, address asset)
 
 Both revert with `Reserve: only chamber` for any caller other than the immutable `chamber`. `deposit` pulls `amount` from `from` with `safeTransferFrom` and returns the balance the Reserve actually gained, which must be above 0. `withdraw` sends `amount` with `safeTransfer`. The Chamber calls `withdraw` for a spend's withdrawal and for `reclaimDeposit`.
 
-A Reserve keeps no note accounting. Its own balance of each asset caps what it can pay out, and the circuit's conservation rule is what keeps payouts within the notes it custodies.
+A Reserve keeps no note accounting. Its own balance of each asset caps what it can pay out, and the circuit's conservation rule keeps payouts within the notes it custodies.
 
 ## Admin
 
@@ -32,10 +32,10 @@ function transferAdmin(address newAdmin) external onlyAdmin;
 function acceptAdmin() external;
 ```
 
-The admin is named by the Chamber owner in `registerReserve` and cannot be zero. It holds every permission, grants and revokes them, and is the only account that moves the admin role. A live Reserve's admin should be a Safe.
+The Chamber owner names a Reserve's non-zero admin in `registerReserve`. The admin holds every permission, grants and revokes them, and is the only account that moves the admin role. A live Reserve's admin should be a Safe.
 
 - **Two steps.** `transferAdmin(newAdmin)` nominates, and emits `AdminTransferStarted`. The nominee calls `acceptAdmin()`, and the Reserve emits `AdminTransferred`. Nominating zero cancels. There is no delay. The previous admin loses its implicit permissions, and its permission epoch moves for every role it holds no explicit grant for.
-- **Grants survive a handover.** Explicit grants are not cleared. The new admin reviews the Reserve's `PermissionGranted` and `PermissionRevoked` events and revokes stale grants, including any held by the previous admin's address. Registrars and bots keep working through a handover.
+- **Grants survive a handover.** The new admin reviews the Reserve's `PermissionGranted` and `PermissionRevoked` events and revokes stale grants, including any held by the previous admin's address. Registrars and bots keep working through a handover.
 
 ## Permissions
 
@@ -119,7 +119,7 @@ function setAssetMinDeposit(address asset, uint256 minDeposit)
 The minimum applies to the amount the Reserve received. A maximum transaction amount per asset is **Planned**.
 
 :::caution[Assets that must not be listed]
-Withdrawals and reclaims send a fixed amount. An asset that charges a fee on outgoing transfers, rebases downward, blocklists the Reserve or can be upgraded into either, leaves notes that claim more than the Reserve can pay. Never list such an asset.
+Withdrawals and reclaims send a fixed amount. An asset that charges a fee on outgoing transfers, rebases downward, blocklists the Reserve or can be upgraded into either, leaves notes that claim more than the Reserve can pay.
 :::
 
 Set the screener before listing the first asset. Deposits made while an asset is listed and no screener is set enter unscreened.

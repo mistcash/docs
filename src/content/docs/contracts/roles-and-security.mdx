@@ -5,7 +5,7 @@ sidebar:
   order: 6
 ---
 
-Each power over the contracts belongs to a named role, and most are bounded by a delay, a cooldown or the depositor's right to reclaim. This page lists every role, the timelocks and pauses, and plainly what a role holder acting against users could do.
+Each power over the contracts belongs to a named role, and most are bounded by a delay, a cooldown or the depositor's right to reclaim.
 
 ## Roles and permissions
 
@@ -27,11 +27,11 @@ A key holder, whoever holds a Reserve's members' key exchanges, is not an on-cha
 
 ## Timelock switch
 
-The timelocks below start when the owner calls `enableTimelocks()`, which emits `TimelocksEnabled`. Before that, the owner installs a verifier at once with `setVerifier`, upgrades at once with `upgradeToAndCall`, and a new owner can accept at once, so a new deployment can be fixed before it holds funds. The switch is one-way, and `enableTimelocks()` is refused while a verifier or upgrade proposal is queued, so every change after it waits the full 7 days, and before initialization has completed, so `initialize` cannot run again behind the timelocks. A queued ownership transfer restarts its delay. The owner enables timelocks before any Reserve takes deposits. **Check `timelocksEnabled()` before depositing.**
+The timelocks below start when the owner calls `enableTimelocks()`, which emits `TimelocksEnabled`. Before that, the owner installs a verifier at once with `setVerifier`, upgrades at once with `upgradeToAndCall`, and a new owner can accept at once, so a new deployment can be fixed before it holds funds. The switch is one-way. `enableTimelocks()` is refused while a verifier or upgrade proposal is queued, so every change after it waits the full 7 days. It is also refused before initialization has completed, so `initialize` cannot run again behind the timelocks. A queued ownership transfer restarts its delay. The owner enables timelocks before any Reserve takes deposits. **Check `timelocksEnabled()` before depositing.**
 
 ## Verifier timelock
 
-The verifier decides which spends are valid, so replacing it is one of the two most powerful actions in the protocol. It is timelocked:
+The verifier decides which spends are valid, so replacing it is timelocked:
 
 1. The owner calls `proposeVerifier(verifier_)`. The address must have code. The Chamber stores it with its code hash and an eta 7 days out, and emits `VerifierUpdateProposed(verifier, codehash, eta)`. A new proposal replaces a pending one and restarts the delay.
 2. Users and monitors compare the published code hash with a build of the expected verifier.
@@ -70,8 +70,6 @@ The Chamber uses OpenZeppelin's `Ownable2Step` with a delay, once timelocks are 
 - **Never paused.** `reclaimDeposit` and `rejectDeposits`, so a pause never traps a queued deposit. Neither pause touches governance or registration either: `registerReserve`, every Reserve function and the registrar keep working.
 
 ## Security notes
-
-These are the trust assumptions, stated plainly.
 
 | Holder | Worst case if acting against users |
 | --- | --- |
