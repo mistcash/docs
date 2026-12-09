@@ -41,7 +41,7 @@ nullifier       = H4(custody, H2(blinding + 1, owner), asset, amount)
 
 - **Custody binding.** `H2(chamber, reserve)` locks the note to one Chamber and one Reserve, the only instances that can move it. In the circuit, `chamber` and `reserve` are private inputs of the whole spend, and the binding is computed once for all four notes.
 - **Owner commitment.** `H2(blinding, owner)` hides the recipient. Whoever creates a note needs only the commitment, never the recipient's blinding or owner. `Chamber.deposit` takes it as an argument and requires it to be below the field order. The circuit takes each output as an owner commitment and an amount.
-- **Note hash.** The leaf appended to the transactions tree. `Chamber.hashNote(chamber_, reserve_, ownerCommitment_, asset_, amount_)` computes it on-chain. A deposited note hashes the amount the Reserve actually received, not the amount requested.
+- **Note hash.** The leaf appended to the transactions tree. `Chamber.hashNote(chamber_, reserve_, ownerCommitment_, asset_, amount_)` computes it on-chain. A deposited note hashes the amount the Reserve received, not the amount requested.
 - **Nullifier.** The note hash with the blinding increased by one. A spend publishes it, and the Chamber records it as spent.
 
 The nullifier does not use the MIST Address secret. Two consequences follow:
@@ -74,7 +74,7 @@ Each function feeds an input forward into one element of the final permutation s
 
 Constraint counts are from core's committed constraint snapshot. Each is measured on a small wrapper circuit that also asserts the result equals a public input, so each figure includes that one constraint.
 
-The output read is the only thing that separates the three width-4 uses: there is no extra input, domain tag or round. The [specification](https://github.com/mistcash/mist/blob/main/spec/01_system_overview.md) gives the argument for why that is enough.
+No extra input, domain tag or round separates the three width-4 uses. The [specification](https://github.com/mistcash/mist/blob/main/spec/01_system_overview.md) gives the argument for why that is enough.
 
 `Fold2` reduces a vector to one element by chaining `H2` from the left: `Fold2(v) = H2(... H2(H2(v0, v1), v2) ..., vn)`.
 

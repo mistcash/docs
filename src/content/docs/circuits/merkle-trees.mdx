@@ -73,7 +73,7 @@ The contracts return a flat array, level by level. The circuit takes the same va
 
 ## Properties
 
-- **Position independence.** Because `HM4` sorts its children, a proof shows that a leaf is in the tree, not where. Nothing in the protocol depends on a leaf's position today. A future rule that does must bind the index itself.
+- **Position independence.** Because `HM4` sorts its children, a proof shows that a leaf is in the tree, not where. Nothing in the protocol depends on a leaf's position. A future rule that does must bind the index itself.
 - **Pass-through.** A node's value is a valid leaf at any depth, the root included. This is not exploitable: spending a note needs a Poseidon2 preimage of a note hash, and the fixed 30-element proof pins the depth for the circuit.
 - **Updates.** Zeroing a leaf, which is how a Reserve removes a user, recomputes its ancestors over the same zero-padded groups. The result equals a fresh tree built over the same leaves, with that one set to zero, only because `HM4` sorts.
 

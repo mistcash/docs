@@ -32,7 +32,7 @@ The count and order are the decoding contract between the circuit, `ChamberVerif
 
 ## Encoding
 
-- **Field elements.** Every input is an element of the BN254 scalar field, passed as a `uint256` below the field order `r`. The verifier reverts with `PublicInputNotInField` on anything larger. The check matters: the EVM's scalar-multiplication precompile reduces its scalar, so without it `x` and `x + r` would verify alike and a spent nullifier could be replayed under its alias.
+- **Field elements.** Every input is an element of the BN254 scalar field, passed as a `uint256` below the field order `r`. The verifier reverts with `PublicInputNotInField` on anything larger. The EVM's scalar-multiplication precompile reduces its scalar, so without this check `x` and `x + r` would verify alike and a spent nullifier could be replayed under its alias.
 - **Addresses.** Addresses enter the field as left-padded big-endian `uint160` values, with no reduction. The Chamber requires inputs 7, 8 and 9 to be below 2^160, or reverts with `address input out of range`, and reads them as `address`.
 - **`auth_done`** is 0 or 1. The circuit's `Select` constrains it to be boolean, and the Chamber reverts with `invalid authDone` on any other value.
 - **`auditor_commitments`** comes with its preimage. `handleZkp` takes a third argument, `uint256[] auditorCommitments_`, which must be six elements below `r` that fold to input 13, or empty when input 13 is 0.
@@ -51,7 +51,7 @@ Groth16 binds a public input only through a non-zero coefficient in some constra
 | `owner`, `auth_done` | The authorisation gate |
 | `auditor_commitments` | The messaging equality. It is conditional, but the conditional form keeps the coefficient non-zero even when messaging is off and the value is free |
 
-The squares look like dead weight and are not. A linear identity would not do the same job: its terms cancel to a zero coefficient. Core's `TestEveryPublicInputIsBound` changes each input of a real Groth16 proof in turn and requires verification to fail.
+A linear identity could not replace the squares: its terms cancel to a zero coefficient. Core's `TestEveryPublicInputIsBound` changes each input of a real Groth16 proof in turn and requires verification to fail.
 
 ## What one spend reveals
 
