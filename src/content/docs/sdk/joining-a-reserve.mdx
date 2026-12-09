@@ -9,7 +9,7 @@ A Reserve with members lets only members spend. `join` runs a key exchange with 
 
 ## The exchange
 
-A member's leaf is `H2(mistAddr, ukx)`, where `ukx` is the key exchange shared with the key holder. The leaf goes on-chain. The `ukx` does not. It must stay off-chain and have full entropy, or the leaf can be brute-forced.
+A member's leaf is `H2(mistAddr, ukx)`, where `ukx` is the key exchange shared with the key holder. The leaf goes on-chain. The `ukx` must stay off-chain and have full entropy, or the leaf can be brute-forced.
 
 1. **Member.** `join` calls `encapsulate(managerPublicKey)`, which returns a `cipherText` and a shared secret, then derives `ukx = deriveUkx(secret, reserve, mistAddr)`.
 2. **Key holder.** `managerSide({ cipherText, reserve, mistAddr })` runs wherever the host provides it, usually a request to the Reserve's service. It calls `decapsulate`, derives the same `ukx`, computes the leaf and has a `USERS` holder sign the registrar digest. It receives the member's MIST Address.

@@ -19,7 +19,7 @@ declare const amount: bigint;
 const note = await client.deposit({ reserve, id: "alice (MIST)", amount, blinding: rand() });
 ```
 
-`deposit` takes `{ reserve, id, amount, blinding, refundTo? }` and returns the new `Note`, also pushed to `client.notes`. It runs in this order.
+`deposit` takes `{ reserve, id, amount, blinding, refundTo? }` and returns the new `Note`, also pushed to `client.notes`.
 
 1. It checks the deposit against the Chamber's own rules and refuses, with nothing sent, on a failure in the table below.
 2. It sends the approve to `book.token`, naming the Reserve as spender.

@@ -18,7 +18,7 @@ The SDK proves with one Go prover in two builds: `mist.wasm` on the CPU and `mis
 | Load time | About 0.15 s in Node, measured for these pages | Up to about 1.5 s longer than the CPU build, per the SDK README: shader compilation and the proving key's one-time upload to the GPU |
 | Proof time | About 2.5 s on an Apple M-series laptop in Chromium, per the SDK README | About 0.2 s on the same laptop, per the SDK README |
 
-The proof times are the SDK README's measurement and were not re-run for these pages. They depend on the device. The file sizes come from `circuit.json`.
+Proof times depend on the device. The file sizes come from `circuit.json`.
 
 The WebGPU backend is gnark's. gnark marks it experimental and unaudited. It changes how a proof is computed and not what is proven.
 
