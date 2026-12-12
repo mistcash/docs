@@ -1,19 +1,19 @@
 ---
 title: STARK spend proofs (in review)
-description: "How the proposed STwo prover and Solidity verifier check a MIST spend, what the Chamber encodes and how to verify a spend locally."
+description: "STwo public inputs, local verification, caller-owned public exits, Reserve fees and restrictions on secret owners after removal."
 sidebar:
   order: 7
 ---
 
-In [core PR #237](https://github.com/mistcash/core/pull/237), the [Rust prover](https://github.com/mistcash/core/pull/234) uses STwo to generate a Circle STARK for each spend. The Solidity contract `MistSpendVerifier` checks the proof directly on-chain without a trusted setup.
+The [Rust prover](https://github.com/mistcash/core/blob/3d62be6e14c0cd88ae9a614bfe998e8f3e6fd6b8/stwo-circuits/README.md) uses STwo to generate a Circle STARK for each spend. The Solidity contract `MistSpendVerifier` checks the proof directly on-chain without a trusted setup.
 
 :::note[Integration status]
-The [published deployments](/contracts/deployments/) and [`@mistcash/sdk` 0.6.0](/sdk/prover-backends/) use Groth16. The [STARK contracts](https://github.com/mistcash/core/pull/226) require a fresh Chamber because they compute the Chamber ID and tree roots with BLAKE2b instead of Poseidon2.
+The [published deployments](/contracts/deployments/) and [`@mistcash/sdk` 0.6.0](/sdk/prover-backends/) use Groth16. The [STARK contracts](https://github.com/mistcash/core/blob/3d62be6e14c0cd88ae9a614bfe998e8f3e6fd6b8/contracts/README.md) use BLAKE2b for the Chamber ID and tree roots. They need a fresh Chamber. Holders of Groth16 notes must withdraw through their original Chamber.
 :::
 
 ## What changes for a wallet
 
-A [spend](/how-it-works/#a-notes-life) takes two inputs and creates two outputs in one Reserve and one asset. Both circuits require the input amounts to equal the output amounts plus any public withdrawal.
+A [spend proof](/how-it-works/#a-notes-life) takes two inputs and creates two outputs in one Reserve and one asset. Both circuits require the input amounts to equal the output amounts plus any public withdrawal.
 
 | Groth16 | STARK |
 | --- | --- |
@@ -22,11 +22,42 @@ A [spend](/how-it-works/#a-notes-life) takes two inputs and creates two outputs 
 | Merkle paths contain 30 siblings, sorted at each level | Paths contain 30 siblings in slot order and the leaf index, which selects one of four slots at each level |
 | 14 public inputs, including a hash of the auditor commitments | 504 public bytes, including the auditor data itself |
 
-Wallet developers can check note hashes, nullifiers and encoded public inputs against the [protocol vectors](https://github.com/mistcash/core/blob/88ca7e5dcdf26e90d23336664d577af2a7d9990a/testdata/stwo/protocol_vectors.json).
+Wallet developers can check note hashes, nullifiers and encoded public inputs against the [protocol vectors](https://github.com/mistcash/core/blob/3d62be6e14c0cd88ae9a614bfe998e8f3e6fd6b8/testdata/stwo/protocol_vectors.json).
+
+## Public exit
+
+Only the wallet or contract that owns a note can call `Chamber.publicExit`. It can withdraw one note in full without a prover, a membership check or an auditor key. The caller can withdraw after removal or without ever registering, at Reserves with or without messaging.
+
+| Field | `publicExit` | `handleZkp` |
+| --- | --- | --- |
+| Authorisation | The owning address calls | The owner calls for a wallet or contract. Anyone can submit a secret owner's proof |
+| Payout | The caller receives the full amount less the Reserve fee | The proof binds the gross amount and `withdrawTo` |
+| Spend record | One nullifier, no outputs or auditor identifier | Two nullifiers and two new notes. A Reserve with members requires messaging |
+| Withdrawal cap | Exempt | The cap applies even with two zero-amount outputs |
+
+### Open a note
+
+1. Select an unspent note that the Chamber appended after a deposit or a private payment. A pending or rejected deposit follows the reclaim path.
+2. Call `publicExit(reserve, asset, amount, blinding)` on the Chamber proxy from the owning address. The [STwo SDK in review](https://github.com/mistcash/sdk/blob/c12a249c0b356ea84c913c1cb3630adcadf38c72/src/stark/index.ts) builds this calldata with `encodePublicExit(note, caller)`. Use the full committed amount in base units.
+3. The Chamber requires a registered Reserve and a positive amount below 2^120. It rebuilds the note from its Chamber ID, the supplied opening and the caller. It checks that the note exists and consumes the same nullifier as an ordinary spend. Either path blocks a replay through the other.
+
+:::caution[Opening a note is public]
+Calldata exposes the blinding, Reserve, asset and amount. The event `PublicExit(note, nullifier, owner)` links the note to its owner. Use an independent blinding per note. A proof withdrawal reveals the payout address and gross amount but omits the note opening.
+:::
+
+### Payout conditions
+
+A spend pause blocks both paths. An inflow pause or delisting leaves withdrawals available. The [Reserve](https://github.com/mistcash/core/blob/3d62be6e14c0cd88ae9a614bfe998e8f3e6fd6b8/contracts/src/Reserve.sol) checks `assetMaxAmount` on deposits and proof withdrawals. Zero means uncapped. A public exit requires a Reserve with `withdrawExit`. Upgrading the Chamber alone cannot add this function to a deployed Reserve.
+
+Both paths pay the Reserve fee in effect at settlement. The Reserve deducts `floor(amount × feeBps / 10000)`. A positive rate requires a fee vault. The admin can raise the rate to 100%, leaving the recipient zero. A failed payout rolls back the nullifier and transfers.
+
+### Removed and unregistered secret owners
+
+A MIST Address requires a proof. At a Reserve with members, an unregistered secret owner cannot withdraw, even in full. A removed member can use a state root containing their leaf for up to 10 minutes. Once the last such root expires, the member needs to register again. A relayer cannot replace membership. This risk blocks production use where a Reserve can remove secret owners.
 
 ## Public input encoding
 
-The caller passes `proof`, a `SpendInputs` struct and `auditorData` to [`Chamber.handleZkp`](https://github.com/mistcash/core/pull/233). The Chamber uses [`SpendInputsCodec.encode`](https://github.com/mistcash/core/blob/88ca7e5dcdf26e90d23336664d577af2a7d9990a/contracts/lib/SpendInputs.sol) to pack the struct and auditor data into 504 bytes (`pi_bytes`).
+The caller passes `proof`, a `SpendInputs` struct and `auditorData` to [`Chamber.handleZkp`](https://github.com/mistcash/core/blob/3d62be6e14c0cd88ae9a614bfe998e8f3e6fd6b8/contracts/src/Chamber.sol). The Chamber uses [`SpendInputsCodec.encode`](https://github.com/mistcash/core/blob/3d62be6e14c0cd88ae9a614bfe998e8f3e6fd6b8/contracts/lib/SpendInputs.sol) to pack the struct and auditor data into 504 bytes (`pi_bytes`).
 
 | Byte offset | Encoding |
 | --- | --- |
@@ -44,7 +75,9 @@ The encoder accepts either 152 bytes of auditor data or an empty byte string, wh
 
 ## On-chain checks
 
-The Chamber passes the proof and the 504 public bytes separately to [`MistSpendVerifier`](https://github.com/mistcash/core/pull/236) through `verifySpend(proof, publicInputs)`. Each verifier accepts one profile, `P128C` or `P128J`. Its `configId()` identifies the circuit and proof parameters that the prover must match.
+The Chamber passes the proof and the 504 public bytes separately to [`MistSpendVerifier`](https://github.com/mistcash/core/blob/3d62be6e14c0cd88ae9a614bfe998e8f3e6fd6b8/contracts/src/verifier/MistSpendVerifier.sol) through `verifySpend(proof, publicInputs)`. Each verifier accepts one profile, `P128C` or `P128J`. Its `configId()` identifies the circuit and proof parameters that the prover must match.
+
+The [profiles](https://github.com/mistcash/core/blob/3d62be6e14c0cd88ae9a614bfe998e8f3e6fd6b8/stwo-circuits/crates/mist-air/src/profiles.rs) use 26 FRI queries for `P128C` and 59 for `P128J`. Neither profile establishes 128-bit soundness for the whole protocol. The [`P128J` example](https://github.com/mistcash/core/blob/3d62be6e14c0cd88ae9a614bfe998e8f3e6fd6b8/contracts/README.md) exceeds the limits for a single transaction.
 
 The Rust and Solidity verifiers include all 504 public bytes in the Keccak-256 transcript. Changing `withdrawTo` or `txPayload` invalidates the proof even though neither field enters the balance calculation.
 
@@ -52,7 +85,7 @@ The verifier reverts on an invalid proof. After verification the Chamber checks 
 
 ## Verify a spend locally
 
-Run the CLI check from the root of [core at `88ca7e5`](https://github.com/mistcash/core/tree/88ca7e5dcdf26e90d23336664d577af2a7d9990a) with the [pinned Rust toolchain](https://github.com/mistcash/core/blob/88ca7e5dcdf26e90d23336664d577af2a7d9990a/stwo-circuits/rust-toolchain.toml).
+Run the CLI check from the root of [core at `3d62be6`](https://github.com/mistcash/core/tree/3d62be6e14c0cd88ae9a614bfe998e8f3e6fd6b8) with the [pinned Rust toolchain](https://github.com/mistcash/core/blob/3d62be6e14c0cd88ae9a614bfe998e8f3e6fd6b8/stwo-circuits/rust-toolchain.toml).
 
 ```sh
 cd stwo-circuits
@@ -64,3 +97,14 @@ cargo test --locked \
 The CLI spends notes worth 100 and 50 units to create notes worth 120 and 30. It proves the spend at `P128C` and encodes it for Solidity.
 
 The Rust verifier must accept the original proof and reject each copy with a changed withdrawal recipient, public input byte or proof byte. The check also verifies that the key holder can decrypt the original auditor data.
+
+## Check the public exit locally
+
+With the contract dependencies initialised, run the Foundry checks from the same repository root.
+
+```sh
+cd contracts
+forge test --match-contract PublicExitTest
+```
+
+The checks cover removal, fee deductions above the cap, rollback and replay across both paths. The suite uses a mock verifier for proof calls.
