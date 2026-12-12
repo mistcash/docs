@@ -36,7 +36,7 @@ The keys behind the verifier come from a single-party setup; see [Circuits](/cir
 
 These steps apply to Groth16 verifiers. The [STARK proposal](/circuits/stark-spends/) requires a fresh Chamber because it changes the Chamber ID and the hashes in every tree.
 
-1. From `core/contracts`, run `../../core-deploy/scripts/build.sh`. It writes `src/ChamberVerifier.sol`, and a new fixture when the keys changed. Review the diff and commit it with the new keys.
+1. Export `core/contracts/src/ChamberVerifier.sol` from the Groth16 verifying key. Check the matching fixture against that verifier.
 2. Deploy the new verifier.
 3. Until timelocks are enabled, the Chamber owner calls `setVerifier(newVerifier)` and it is live at once. After that, the owner calls `proposeVerifier(newVerifier)` and publishes the code hash from `VerifierUpdateProposed`.
 4. After 7 days the owner calls `executeVerifierUpdate()`, which checks the code hash again.
@@ -45,8 +45,8 @@ Regenerating the file changes nothing on-chain; only the owner's call does. See 
 
 ## Deploy.s.sol
 
-:::caution[Not before the exit spend]
-Core's operations notes say not to deploy these contracts to production, or not to let any Reserve remove users, until the exit spend is in the circuit and the verifier. Until then a removal by any single `USERS` holder freezes the removed user's notes at that Reserve. The exit spend is **Planned**.
+:::caution[Removal can block withdrawals]
+Any `USERS` holder can remove a member. When grace ends, the member's Groth16 notes need re-registration. The [STwo public exit](/circuits/stark-spends/#public-exit) applies only to address-owned notes in an STwo Chamber.
 :::
 
 The script reads its settings from the environment:

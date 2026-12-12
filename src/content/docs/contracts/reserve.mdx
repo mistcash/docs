@@ -84,8 +84,8 @@ A member's leaf is `H2(owner, userKeyExchange)`, computed off-chain, so only the
 - **Re-registration.** A removed leaf can be added again, at a new index. `leafNonce(leaf)` moves on every registration and every removal, and the registrar binds its signatures to it, so no signature collected before a removal can put the user back. Re-registering needs a new signature.
 - **Lag.** A removal takes full effect within 10 minutes, when the last zkState root that holds the leaf leaves the Chamber's grace window.
 
-:::caution[A removal freezes the user's notes]
-A user removed from a Reserve with members cannot spend or withdraw there until a `USERS` holder registers them again, and any single `USERS` holder can make the removal. An exit spend that lets any owner withdraw in public is **Planned**. Core's operations notes say not to deploy these contracts to production, or not to let any Reserve remove users, until that exit spend is in the circuit and the verifier.
+:::caution[Removal can block withdrawals]
+Any `USERS` holder can remove a member. After grace, a Groth16 withdrawal requires re-registration. The [STwo public exit](/circuits/stark-spends/#public-exit) lets an owning wallet or contract open one STwo note. A MIST Address still needs membership at a Reserve with members.
 :::
 
 | View | Returns |

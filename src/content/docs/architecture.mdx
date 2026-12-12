@@ -82,16 +82,13 @@ The [STARK spend proposal](/circuits/stark-spends/) uses BLAKE2b and hashes chil
 
 - One zkState root covers every Reserve, so a registration, removal or metadata update at any Reserve replaces it. The previous root stays valid for 10 minutes, so a proof in flight survives a change inside that window. The first registration at a Reserve is the exception: it switches messaging on there and retires every older root at once, because older roots have no users root for it.
 - A removal takes effect after the window: a removed user stays provable until the last root that holds their leaf expires, at most 10 minutes.
-- A removal freezes the removed user's notes. At a Reserve with members, only members can spend, so a removed user's notes there stay unspendable until a `USERS` holder registers the user again. Any single `USERS` holder can make that removal. The exit spend that would let any owner withdraw in public is Planned, and core's operations notes say not to deploy to production, or not to let any Reserve remove users, until it lands.
+- At a Reserve with members, any `USERS` holder can remove a member. Once grace ends, the member's Groth16 notes require re-registration. The [STwo public exit](/circuits/stark-spends/#public-exit) covers wallet and contract owners only.
 - Inputs come from one tree. A spend proves both inputs against one transactions root, so it cannot combine notes from different trees; to merge them, the owner first spends one note with a dummy second input, which lands its outputs in the current tree.
 - There is no solvency ledger. The circuit's conservation rule and each Reserve's own balance bound what can leave, and a Reserve's admin must list only plain assets: never rebasing, fee-on-transfer, blocklisting or upgradeable ones.
-
-The [specification](https://github.com/mistcash/mist/tree/main/spec) is the document of record, and its implementation status file tracks each limit.
 
 ## Where the code lives
 
 | Repository | Contents |
 | --- | --- |
-| [mistcash/core](https://github.com/mistcash/core) | The circuit in Go with gnark, and the Solidity contracts built with Foundry |
+| [mistcash/core](https://github.com/mistcash/core) | The Groth16 circuit in Go, the STwo prover in Rust and the Solidity contracts |
 | [mistcash/sdk](https://github.com/mistcash/sdk) | `@mistcash/sdk`, the TypeScript SDK |
-| [mistcash/mist](https://github.com/mistcash/mist) | The protocol specification |

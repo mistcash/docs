@@ -39,15 +39,15 @@ A new Reserve's leaf is `H3(reserve, reserveConfig, 0)`, so it is spendable from
 
 When a Reserve's users root first becomes non-zero, the Chamber stops accepting every superseded zkState root at once, because those roots hold a zero users root for that Reserve and would let a spend skip messaging.
 
-:::caution[Unregistered and removed holders cannot spend at a Reserve with members]
-A deposit cannot check membership, because the owner commitment hides the owner. A holder who deposited before being registered, or before the Reserve had members, cannot spend or withdraw until they are registered. A removed member is in the same position once the 10-minute grace window has passed. An exit spend that lets any owner withdraw in public is **Planned**.
+:::caution[Groth16 withdrawals require membership at a Reserve with members]
+A deposit hides the owner, so the Reserve cannot check membership at deposit. Holders who never registered cannot spend or withdraw there. The [STwo public exit](/circuits/stark-spends/#public-exit) covers only address-owned notes in an STwo Chamber.
 :::
 
 ## Membership
 
 A member's leaf is `H2(owner, userKeyExchange)`, where `owner` is the owner of the notes the member spends (a MIST Address or a wallet address) and `userKeyExchange` is a value the member and the key holder agree off-chain. `userKeyExchange` never appears on-chain and must be a full-entropy key-exchange output, or the public leaf could be brute-forced; the protocol does not fix the exchange.
 
-The Reserve's registrar adds the leaf, and only this hash goes on-chain. Removing a member sets the leaf to zero, but a removed member can still prove against a zkState root that holds their leaf until that root leaves the 10-minute grace window. After that, their notes at the Reserve are frozen until they are registered again. [Contracts](/contracts/) covers registration and removal.
+The Reserve's registrar adds the leaf, and only this hash goes on-chain. Removing a member sets the leaf to zero, but a removed member can still prove against a zkState root that holds their leaf until that root leaves the 10-minute grace window. After that, the member needs to register again to spend Groth16 notes there. [Contracts](/contracts/) covers registration and removal.
 
 ## Key and keystream
 

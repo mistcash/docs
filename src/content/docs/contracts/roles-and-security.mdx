@@ -37,7 +37,7 @@ The verifier decides which spends are valid, so replacing it is one of the two h
 2. Users and monitors compare the published code hash with a build of the expected verifier.
 3. After the eta, the owner calls `executeVerifierUpdate()`. It reverts with `verifier timelock` before the eta and with `verifier code changed` if the code at the address no longer matches the hash. It emits `VerifierUpdated(verifier, codehash)`.
 
-`cancelVerifierUpdate()` drops a pending proposal and emits `VerifierUpdateCancelled`. The 7-day delay is longer than the 3-day maximum spend pause, so a guardian pause alone cannot cover the whole window of a queued change, and a user who can spend has time to exit first. A member removed from a Reserve with members cannot spend there, so that user has no exit until exit spends, which are **Planned**.
+`cancelVerifierUpdate()` drops a pending proposal and emits `VerifierUpdateCancelled`. One 3-day spend pause cannot cover the 7-day delay. A removed member may still be unable to withdraw before the change.
 
 The code-hash check pins the verifier's own code, not its behaviour: a proxy, or a verifier that delegatecalls or reads mutable state, could change behaviour under the same code hash. Core's operations notes therefore say to propose only a verifier with no storage and no calls except to precompiles, as the generated `ChamberVerifier` is.
 
@@ -49,7 +49,7 @@ The Chamber is an ERC-1967 UUPS proxy, so an upgrade replaces its code, and with
 2. Users and monitors compare the code hash with a build of the expected implementation, and check the call data.
 3. After the eta, the owner calls `upgradeToAndCall(implementation, data)`. It reverts with `upgrade not proposed` for any other implementation, `upgrade timelock` before the eta, `implementation code changed` if the code no longer matches its hash, and `upgrade data changed` for any other call data. It emits `Upgraded(implementation)`.
 
-`cancelUpgrade()` drops a pending proposal and emits `UpgradeCancelled`. Like the verifier delay, the upgrade delay is longer than the longest spend pause, so users can exit before new code goes live.
+`cancelUpgrade()` drops a pending proposal and emits `UpgradeCancelled`. The upgrade delay exceeds the longest spend pause. Withdrawal still depends on the Reserve's rules.
 
 ## Ownership timelock
 
@@ -81,7 +81,7 @@ Each row below is a trust assumption: the worst case if that holder acts against
 | Chamber owner | Proposes a verifier that accepts any proof, or an implementation that pays anyone. After 7 days it could authorise the withdrawal of every asset in every Reserve, because no on-chain ledger checks withdrawals against notes. The defence is the published code hash and the 7-day window to exit; before `enableTimelocks()` there is no window at all. The owner can also make itself guardian at once with `setGuardian` |
 | Guardian | Pauses deposits with no time limit. The owner can call `unpauseInflows` itself, but a hostile guardian can pause again at once, so the owner replaces the guardian with `setGuardian` before unpausing; replacing the guardian alone does not end the pause. Halts all spends, withdrawals included, for up to 3 days, and must then wait 7 days after that pause ends before the next |
 | Whoever ran the trusted setup | Could forge a proof for any public inputs, including a withdrawal, if they kept the setup's secret randomness. The keys come from a single-party setup. See [Circuits](/circuits/) |
-| Reserve admin or `USERS` | Decides who can spend at a Reserve with members. Any single `USERS` holder, a hot signing key included, can remove a member, which leaves that member's notes there unspendable until they are registered again. Never registering a holder does the same. An exit spend for that case is **Planned**, and core's operations notes say not to deploy to production, or not to let any Reserve remove users, until it lands |
+| Reserve admin or `USERS` | Can remove a member. After grace, the member needs to register again to spend Groth16 notes. The [STwo public exit](/circuits/stark-spends/#public-exit) covers address-owned STwo notes only |
 | `METADATA` | Each update replaces the shared zkState root. Proofs against the old root stay valid for 10 minutes |
 | `ASSETS` | Listing an asset that charges outgoing fees, rebases downward, blocklists the Reserve or is upgradeable can leave notes that claim more than the Reserve holds |
 | Screener | Keeps deposits out of the tree. Cannot take them: a pending deposit returns to its depositor, and a rejected one to the `refundTo` the depositor chose |

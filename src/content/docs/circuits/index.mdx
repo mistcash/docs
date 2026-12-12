@@ -75,7 +75,7 @@ Costs are R1CS constraint counts, as recorded in the constraint snapshot that co
 
 ## Planned
 
-The specification describes three circuit changes that are not built: a relayer fee leg, exit spends that let any owner leave a Reserve, and sequential messaging identifiers. Each lands as its own circuit version.
+Planned circuit changes include relayer fees, exit proofs and sequential messaging identifiers. The [STwo public exit](/circuits/stark-spends/#public-exit) uses a contract call for address-owned notes. It cannot spend a Groth16 note.
 
 ## Detailed pages
 
@@ -92,4 +92,4 @@ The specification describes three circuit changes that are not built: a relayer 
 
 ## Source
 
-The circuit is `core/circuits/src/primary.go`, its Poseidon2 and Merkle gadgets are in `core/circuits/gadgets`, and the native reference implementations are in `core/circuits/lib`. The [specification](https://github.com/mistcash/mist/blob/main/spec/04_circuit_architecture.md) defines each check.
+The [Groth16 source](https://github.com/mistcash/core/tree/ead766cef94d2821ba7474784864e40dba986d40/circuits) includes the circuit in `src/primary.go`, Poseidon2 and Merkle gadgets in `gadgets`, and native reference implementations in `lib`.
