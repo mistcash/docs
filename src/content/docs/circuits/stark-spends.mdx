@@ -8,12 +8,12 @@ sidebar:
 The [Rust prover](https://github.com/mistcash/core/blob/3d62be6e14c0cd88ae9a614bfe998e8f3e6fd6b8/stwo-circuits/README.md) uses STwo to generate a Circle STARK for each spend. The Solidity contract `MistSpendVerifier` checks the proof directly on-chain without a trusted setup.
 
 :::note[Integration status]
-The [published deployments](/contracts/deployments/) and [`@mistcash/sdk` 0.6.0](/sdk/prover-backends/) use Groth16. The [STARK contracts](https://github.com/mistcash/core/blob/3d62be6e14c0cd88ae9a614bfe998e8f3e6fd6b8/contracts/README.md) use BLAKE2b for the Chamber ID and tree roots. They need a fresh Chamber. Holders of Groth16 notes must withdraw through their original Chamber.
+The [published deployments](/contracts/deployments/) and [`@mistcash/sdk` 0.6.0](/sdk/prover-backends/) use Groth16. The [STARK contracts](https://github.com/mistcash/core/pull/226) require a fresh Chamber because they compute the Chamber ID and tree roots with BLAKE2b instead of Poseidon2.
 :::
 
 ## What changes for a wallet
 
-A [spend proof](/how-it-works/#a-notes-life) takes two inputs and creates two outputs in one Reserve and one asset. Both circuits require the input amounts to equal the output amounts plus any public withdrawal.
+A [spend](/how-it-works/#a-notes-life) takes two inputs and creates two outputs in one Reserve and one asset. Both circuits require the input amounts to equal the output amounts plus any public withdrawal.
 
 | Groth16 | STARK |
 | --- | --- |
