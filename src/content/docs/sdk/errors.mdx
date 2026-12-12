@@ -5,83 +5,83 @@ sidebar:
   order: 10
 ---
 
-The client refuses a call before it sends anything wherever the Chamber would reject it, so a failure costs no gas. The messages below are exact. The contract reverts reach the host through its chain adapter.
+The client refuses a call before it sends anything wherever the Chamber would reject it, so a failure costs no gas. The messages below are exact, and contract reverts reach the host through its chain adapter.
 
 ## Pause states
 
-The guardian pauses two things separately. `inflowsPaused` stops `deposit` and `approveDeposits` until the guardian or owner unpauses. Spends pause for at most 3 days, and the next spend pause starts no sooner than 7 days after the last one ended. The client reads both flags.
+The guardian pauses inflows and spends separately. `inflowsPaused` stops `deposit` and `approveDeposits` until the guardian or owner unpauses. A spend pause lasts at most 3 days, and the next one starts no sooner than 7 days after the last one ended. The client reads both flags.
 
 | State | What the client does | What stays available |
 | --- | --- | --- |
 | Inflows paused | `deposit` throws `Deposits are paused.` before the approve is sent | `reclaimDeposit` and `rejectDeposits` |
 | Spends paused | `spend` throws `Spends are paused.` before proving | `reclaimDeposit`, deposits and screening |
 
-`approveDeposits` has no client-side check. Sent during a pause, it reverts with `Chamber: inflows paused`.
+`approveDeposits` has no client-side check, so sent during a pause it reverts with `Chamber: inflows paused`.
 
 ## Deposits
 
 - `Enter a whole amount above zero.`  
-  Amount is zero or less. Pass an amount above zero.
+  The amount is zero or less. Pass an amount above zero.
 - `Deposits are paused.`  
-  Inflows paused. Wait for the guardian to unpause.
+  Inflows are paused. Wait for the guardian to unpause.
 - `This reserve does not accept this token.`  
-  Asset not listed. An `ASSETS` holder lists it with `setAssetMinDeposit`.
+  The asset is not listed. An `ASSETS` holder lists it with `setAssetMinDeposit`.
 - `The minimum deposit at this reserve is N.`  
-  Below the minimum. Deposit at least N.
+  The amount is below the minimum. Deposit at least N.
 - `MistClient: deposit() needs sendTransaction to return receipt.logs (or the call result); nothing was deposited`  
-  Adapter returns no logs. Return `receipt.logs`. Raised after the approve and before the deposit.
+  The adapter returns no logs. Return `receipt.logs`. The error is raised after the approve and before the deposit.
 - `MistClient: deposit sent, but its receipt has no NoteAppended or DepositQueued log and no (noteHash, depositId) result: return receipt.logs from sendTransaction`  
-  Receipt has no deposit event. Return the logs. The deposit is already on-chain.
+  The deposit is already on-chain, but the receipt has no deposit event. Return the logs.
 - `MistClient: the deposit's receipt holds several Chamber notes: return the call's (noteHash, depositId) result to pick this one`  
-  Receipt holds several notes. Return `result` from `sendTransaction`.
+  The receipt holds several notes. Return `result` from `sendTransaction`.
 - `MistClient: queuedDeposits needs ChainAdapter.getEvents`  
-  Queue read without events. Provide `getEvents`.
+  The queue is read without events. Provide `getEvents`.
 
 ## Spends
 
 - `to is required to send an amount: a note with no owner can never be spent`  
-  Amount without a recipient. Pass `to`, or use `amount: 0n` for a withdrawal.
+  An amount is sent without a recipient. Pass `to`, or use `amount: 0n` for a withdrawal.
 - `withdrawTo is required for withdrawals`  
-  Withdrawal without recipient. Pass `withdrawTo`.
+  A withdrawal has no recipient. Pass `withdrawTo`.
 - ``No reserve: pass `reserve` explicitly or deposit first.``  
-  No Reserve known. Pass `reserve`.
+  No Reserve is known. Pass `reserve`.
 - `Reserve is members only: join it first.`  
-  Members-only Reserve. Call `join`.
+  The Reserve is members only. Call `join`.
 - `Your notes here hold N.`  
-  Notes too small. Deposit more, or lower the amount.
+  The notes are too small for the amount. Deposit more, or lower the amount.
 - `A spend takes at most two notes from one tx tree and no two of yours cover this. Send some to yourself to merge them.`  
-  No two notes cover it. Merge notes, or split the payment.
+  No two notes cover the amount. Merge notes, or split the payment.
 - `MistClient: read X of the reserve's Y user leaves: ChainAdapter.getEvents must serve every UserRegistered and UserRemoved`  
-  Missing user leaves. Serve every event of the Reserve.
+  User leaves are missing. Serve every event of the Reserve.
 - `This reserve no longer lists you as a member: join it again.`  
-  Member removed. Call `join` with a new signature.
+  The member was removed. Call `join` with a new signature.
 - `The reserve state changed while proving: spend again.`  
-  Root went stale. Call `spend` again. Nothing was submitted.
+  The root went stale. Call `spend` again; nothing was submitted.
 - `All 256 key indices used for this ukx`  
-  Key indices used up. Join again for a new key exchange.
+  The key indices are used up. Join again for a new key exchange.
 - `In.Amount N out of uint64 range`, and the same for `Out.Amount` and `Withdraw`  
-  Amount over uint64. Split across notes.
-- The prover's own error, or `Prover rejected the spend`
-  Prover rejects. Read the message.
+  The amount is over the uint64 range. Split it across notes.
+- The prover's own error, or `Prover rejected the spend`  
+  The prover rejects the spend. Read the message.
 
 ## Joining and configuration
 
 - `Client and manager derived different ukx values`  
-  Key exchanges differ. The key holder must derive from the same `cipherText`, Reserve and MIST Address.
+  The key exchanges differ. The key holder must derive from the same `cipherText`, Reserve and MIST Address.
 - `MistClient: secretOf not configured`  
-  No secret lookup. Pass `secretOf`.
+  No secret lookup is configured. Pass `secretOf`.
 - `MistClient: addressOf not configured`  
-  No address lookup. Pass `addressOf`.
+  No address lookup is configured. Pass `addressOf`.
 - `MistClient: <function> reverted (<hash>)`  
-  The transaction was mined and reverted. Read the contract revert below. No local state changed.
+  The transaction was mined and reverted, and no local state changed. Read the contract revert below.
 - `MistClient: send of <function> vetoed by onBeforeSend`  
-  Send vetoed. The hook returned `false`.
+  The `onBeforeSend` hook returned `false`, which vetoed the send.
 - `Prover predates decrypt: rebuild mist.wasm.`  
-  Prover cannot decrypt. Use a current wasm.
+  The prover cannot decrypt. Use a current wasm.
 - `MistClient: UserRegistered events are missing for reserve <address>`  
-  Missing registration. Serve every `UserRegistered` event.
+  A registration is missing. Serve every `UserRegistered` event.
 - `prover worker terminated`  
-  Worker stopped. Create a new worker prover.
+  The worker was stopped. Create a new worker prover.
 
 ## Contract reverts
 

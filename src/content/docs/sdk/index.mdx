@@ -12,7 +12,7 @@ import RuledIndex from "../../../components/RuledIndex.astro";
 
 ## What the client does
 
-`MistClient` takes an address book, a chain adapter and a prover. It covers each role in the protocol.
+`MistClient` takes an address book, a chain adapter and a prover, and covers each role in the protocol through the methods below.
 
 | Role | Methods |
 | --- | --- |
@@ -23,7 +23,7 @@ import RuledIndex from "../../../components/RuledIndex.astro";
 | Screener | `queuedDeposits`, `approveDeposits`, `rejectDeposits` |
 | Chamber owner | `registerReserve` |
 
-Registration uses a post-quantum key exchange. The SDK ships X-Wing, a hybrid of ML-KEM-768 and X25519, as `encapsulate`, `decapsulate` and `deriveUkx`. The protocol does not fix the exchange, so a Reserve can use another. The proofs are Groth16 and the registration signature is ECDSA or ERC-1271, so neither is post-quantum.
+Registration uses a post-quantum key exchange: the SDK ships X-Wing, a hybrid of ML-KEM-768 and X25519, as `encapsulate`, `decapsulate` and `deriveUkx`. The protocol does not fix the exchange, so a Reserve can use another. The proofs are Groth16 and the registration signature is ECDSA or ERC-1271, so neither is post-quantum.
 
 ## Pages
 
@@ -44,8 +44,8 @@ Registration uses a post-quantum key exchange. The SDK ships X-Wing, a hybrid of
 
 ## Limits to know first
 
-- `secretOf` derives a MIST secret from a private key and is for development only. A browser wallet never exposes its key, so an application derives the secret from a wallet signature.
-- The prover's note amount is a `uint64`, so one note holds at most about 18.4 units of an asset with 18 decimals. The protocol allows amounts below 2^120. Larger amounts split across notes.
-- The client keeps notes and key exchanges in memory. The host persists them, and calls `restoreKeyIndices()` at startup when it passes a `store`. [Notes and keys](/sdk/notes-and-keys/) has the detail.
+- `secretOf` derives a MIST secret from a private key and is for development only. A browser wallet never exposes its key, so an application derives the secret from a wallet signature instead.
+- The prover's note amount is a `uint64`, so one note holds at most about 18.4 units of an asset with 18 decimals, although the protocol allows amounts below 2^120. Larger amounts split across notes.
+- The client keeps notes and key exchanges in memory, so the host persists them and calls `restoreKeyIndices()` at startup when it passes a `store`. [Notes and keys](/sdk/notes-and-keys/) has the detail.
 
-The [README](https://github.com/mistcash/sdk) in the SDK repository covers bundler configuration for Vite and webpack.
+For bundler configuration with Vite and webpack, see the [README](https://github.com/mistcash/sdk) in the SDK repository.

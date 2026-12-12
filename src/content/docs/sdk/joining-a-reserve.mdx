@@ -5,23 +5,24 @@ sidebar:
   order: 6
 ---
 
-A Reserve with members lets only members spend. `join` runs a key exchange with the Reserve's key holder, then registers the member's leaf through the registrar with a signature from a `USERS` holder.
+A Reserve with members lets only members spend. This page covers how an account becomes a member: `join` runs a key exchange with the Reserve's key holder, then registers the member's leaf through the registrar with a signature from a `USERS` holder.
 
 ## The exchange
 
-A member's leaf is `H2(mistAddr, ukx)`, where `ukx` is the key exchange shared with the key holder. The leaf goes on-chain. The `ukx` does not. It must stay off-chain and have full entropy, or the leaf can be brute-forced.
+A member's leaf is `H2(mistAddr, ukx)`, where `ukx` is the key exchange shared with the key holder. The leaf goes on-chain, but the `ukx` must stay off-chain and have full entropy, or the leaf can be brute-forced.
+
+The key exchange uses X-Wing, a hybrid of ML-KEM-768 and X25519, so it is post-quantum. The proofs are Groth16 and the registration signature is ECDSA or ERC-1271; neither is post-quantum.
+
+`join` runs in three steps.
 
 1. **Member.** `join` calls `encapsulate(managerPublicKey)`, which returns a `cipherText` and a shared secret, then derives `ukx = deriveUkx(secret, reserve, mistAddr)`.
-2. **Key holder.** `managerSide({ cipherText, reserve, mistAddr })` runs wherever the host provides it, usually a request to the Reserve's service. It calls `decapsulate`, derives the same `ukx`, computes the leaf and has a `USERS` holder sign the registrar digest. It receives the member's MIST Address.
-3. **Member.** `join` compares the two `ukx` values. A difference throws `Client and manager derived different ukx values`. Otherwise it sends `registrar.registerUser(reserve, leaf, deadline, signer, signature)` and stores the `ukx` in `client.ukx`.
+2. **Key holder.** `managerSide({ cipherText, reserve, mistAddr })` runs wherever the host provides it, usually a request to the Reserve's service. Given the member's MIST Address, it calls `decapsulate`, derives the same `ukx`, computes the leaf and has a `USERS` holder sign the registrar digest.
+3. **Member.** `join` compares the two `ukx` values and throws `Client and manager derived different ukx values` if they differ. Otherwise it sends `registrar.registerUser(reserve, leaf, deadline, signer, signature)` and stores the `ukx` in `client.ukx`.
 
 `managerKeys(privateKey)` derives the key holder's X-Wing key pair from an account key: `{ publicKey, secretKey }`. The wire sizes are in `SIZES`: 1216 bytes for the public key and 1120 for the ciphertext.
-
-X-Wing is a hybrid of ML-KEM-768 and X25519, so the key exchange is post-quantum. The proofs are Groth16 and the registration signature is ECDSA or ERC-1271. Neither is post-quantum.
-
 ## The key holder's half
 
-`managerSide` returns a `ManagerApproval`.
+`managerSide` returns a `ManagerApproval` with these fields.
 
 | Field | Meaning |
 | --- | --- |
@@ -29,6 +30,8 @@ X-Wing is a hybrid of ML-KEM-768 and X25519, so the key exchange is post-quantum
 | `signer` | The `USERS` holder that signed, as named in the digest |
 | `deadline` | The last valid second, in chain time, inclusive |
 | `signature` | 65 bytes `r ++ s ++ v` from an account, or an ERC-1271 signature from a contract |
+
+The example runs the key holder's side with a key that holds `USERS`, and signs the registrar digest.
 
 ```ts
 import { createPublicClient, http, parseAbi } from "viem";
@@ -68,17 +71,17 @@ await client.join({
 });
 ```
 
-The registrar accepts a signature from any holder of `USERS` on the Reserve, and the registrar itself must hold `USERS` there too. Anyone can submit the registration, since the signature names the signer and not the submitter.
+The registrar accepts a signature from any holder of `USERS` on the Reserve, and the registrar itself must hold `USERS` there too. Anyone can submit the registration, since the signature names the signer, not the submitter.
 
 ## What the signature binds
 
-The digest is EIP-712. The domain is `MistReserveRegistrar`, version `3`, with the chain id and the registrar's address. The signed type is:
+The digest is EIP-712 with the domain `MistReserveRegistrar`, version `3`, the chain id and the registrar's address. The signed type is:
 
 ```text
 RegisterUser(address reserve,uint256 leaf,uint256 leafNonce,uint256 revocations,address signer,uint256 signerEpoch,uint256 deadline)
 ```
 
-Three of those values move on their own, which is why the digest is read just before signing.
+Three of those values move on their own, so the key holder reads the digest just before signing.
 
 | Value | Read from | Moves when |
 | --- | --- | --- |
@@ -88,6 +91,8 @@ Three of those values move on their own, which is why the digest is read just be
 
 ## What voids a signature
 
+A signature fails at `registerUser` for the causes below.
+
 | Cause | Result at `registerUser` |
 | --- | --- |
 | The chain time passes `deadline` | `Registrar: signature expired` |
@@ -96,8 +101,8 @@ Three of those values move on their own, which is why the digest is read just be
 | The signer lost `USERS` through a revoke or a handover | `Registrar: missing users permission` while it holds none, and `Registrar: invalid signature` if it holds the role again |
 | The signature does not match the digest | `Registrar: invalid signature` |
 
-Two more reverts come from the Reserve. `Reserve: missing permission` means the registrar does not hold `USERS`. `Reserve: user already registered` means the leaf is already in the tree.
+Two more reverts come from the Reserve: `Reserve: missing permission` means the registrar does not hold `USERS`, and `Reserve: user already registered` means the leaf is already in the tree.
 
-When the transaction reverts, `join` records no membership: a `reverted` receipt throws `MistClient: registerUser reverted (<hash>)`, and so does an adapter that throws itself. A contract signer's ERC-1271 check runs after the ECDSA check. `USERS` should go only to contracts whose ERC-1271 cannot approve arbitrary digests.
+When the transaction reverts, `join` records no membership: a `reverted` receipt throws `MistClient: registerUser reverted (<hash>)`, and so does an adapter that throws itself. A contract signer's ERC-1271 check runs after the ECDSA check. Grant `USERS` only to contracts whose ERC-1271 cannot approve arbitrary digests.
 
-Leaving is the Reserve's act. `removeUser` zeroes a member's leaf. See [Reserve administration](/sdk/reserve-administration/).
+Removing a member is a Reserve action: `removeUser` zeroes the member's leaf. See [Reserve administration](/sdk/reserve-administration/).

@@ -9,7 +9,7 @@ A proof binds 14 public inputs. `Chamber.handleZkp` passes them to the verifier 
 
 ## The 14 inputs
 
-gnark orders public inputs by field declaration in `PrimaryTransactionCircuit`. `Withdraw` is a `note.Asset`, whose fields are `Amount` then `Addr`, so the withdrawal amount comes before its asset. The index is the position in `handleZkp`'s `input` array.
+gnark orders public inputs by field declaration in `PrimaryTransactionCircuit`, and the index is the position in `handleZkp`'s `input` array. `Withdraw` is a `note.Asset`, whose fields are `Amount` then `Addr`, so the withdrawal amount comes before its asset.
 
 | Index | Name | Circuit field | `PublicParams` field | Meaning |
 | --- | --- | --- | --- | --- |
@@ -28,18 +28,18 @@ gnark orders public inputs by field declaration in `PrimaryTransactionCircuit`. 
 | 12 | `auth_done` | `AuthDone` | `authDone` | 1 when the proof authorised the spend, 0 when the caller must be `owner` |
 | 13 | `auditor_commitments` | `AuditorCommitments` | `auditorCommitments` | The `Fold2` of the six commitment elements the spend publishes, or 0 |
 
-The count and order are the decoding contract between the circuit, `ChamberVerifier.sol` and `Chamber.PublicParams`. Changing either means a new circuit, a new verifier and a new `PublicParams` together. Core's `TestVerifierPublicInputCountMatchesCircuit` holds all three to 14. No check compares the order field by field: it is held by the circuit's declaration order matching `PublicParams`, and the Foundry suite replays a real proof through `handleZkp`.
+The count and order are the decoding contract between the circuit, `ChamberVerifier.sol` and `Chamber.PublicParams`. Changing either means a new circuit, a new verifier and a new `PublicParams` together. Core's `TestVerifierPublicInputCountMatchesCircuit` holds all three to 14. No check compares the order field by field: the order holds because the circuit's declaration order matches `PublicParams`, and the Foundry suite replays a real proof through `handleZkp`.
 
 ## Encoding
 
-- **Field elements.** Every input is an element of the BN254 scalar field, passed as a `uint256` below the field order `r`. The verifier reverts with `PublicInputNotInField` on anything larger. The check matters: the EVM's scalar-multiplication precompile reduces its scalar, so without it `x` and `x + r` would verify alike and a spent nullifier could be replayed under its alias.
-- **Addresses.** Addresses enter the field as left-padded big-endian `uint160` values, with no reduction. The Chamber requires inputs 7, 8 and 9 to be below 2^160, or reverts with `address input out of range`, and reads them as `address`.
+- **Field elements.** Every input is an element of the BN254 scalar field, passed as a `uint256` below the field order `r`. The verifier reverts with `PublicInputNotInField` on anything larger. The check is needed because the EVM's scalar-multiplication precompile reduces its scalar: without it, `x` and `x + r` would verify alike and a spent nullifier could be replayed under its alias.
+- **Addresses.** Addresses enter the field as left-padded big-endian `uint160` values with no reduction. The Chamber requires inputs 7, 8 and 9 to be below 2^160, reverting with `address input out of range` otherwise, and reads them as `address`.
 - **`auth_done`** is 0 or 1. The circuit's `Select` constrains it to be boolean, and the Chamber reverts with `invalid authDone` on any other value.
-- **`auditor_commitments`** comes with its preimage. `handleZkp` takes a third argument, `uint256[] auditorCommitments_`, which must be six elements below `r` that fold to input 13, or empty when input 13 is 0.
+- **`auditor_commitments`** comes with its preimage: `handleZkp` takes a third argument, `uint256[] auditorCommitments_`, which must be six elements below `r` that fold to input 13, or empty when input 13 is 0.
 
 ## Binding
 
-Groth16 binds a public input only through a non-zero coefficient in some constraint. An input that no constraint reads drops out of the verifier's public-input sum and can be rewritten in calldata without invalidating the proof. Every input here is read by a constraint:
+Groth16 binds a public input only through a non-zero coefficient in some constraint: an input that no constraint reads drops out of the verifier's public-input sum and can be rewritten in calldata without invalidating the proof. Every input here is read by a constraint:
 
 | Inputs | Bound by |
 | --- | --- |
@@ -51,13 +51,15 @@ Groth16 binds a public input only through a non-zero coefficient in some constra
 | `owner`, `auth_done` | The authorisation gate |
 | `auditor_commitments` | The messaging equality. It is conditional, but the conditional form keeps the coefficient non-zero even when messaging is off and the value is free |
 
-The squares look like dead weight and are not. A linear identity would not do the same job: its terms cancel to a zero coefficient. Core's `TestEveryPublicInputIsBound` changes each input of a real Groth16 proof in turn and requires verification to fail.
+The squares are needed: a linear identity would not do the same job, because its terms cancel to a zero coefficient. Core's `TestEveryPublicInputIsBound` changes each input of a real Groth16 proof in turn and requires verification to fail.
 
 ## What one spend reveals
+
+A spend reveals different things to an observer of the chain and to the key holder of a Reserve with registered users:
 
 | To | Learns | Does not learn |
 | --- | --- | --- |
 | Any observer | Both nullifiers and both new note hashes. Both roots. Whether a withdrawal happened, and its amount, asset, Reserve and recipient. `auditor_commitments` and its six-element preimage. `owner` and `auth_done`. Whatever is in `tx_payload` | Which notes were spent. The input amounts and how the outputs split them. The asset and the Reserve of a private payment. Who owns the new notes. Whether an input was a dummy |
 | The key holder of a Reserve with registered users | For each member spend: which member sent it, the asset, both output owner commitments and both output amounts | Who the recipients are: they appear only as owner commitments. The two input amounts one by one |
 
-Every spend has the same shape and appends two notes, zero-amount outputs included, so spends look alike. A payment inside MIST hides among the notes of every Reserve, because the transactions tree is shared. A withdrawal reveals its Reserve, so it hides only among that Reserve's notes. A spend with `auth_done = 0` names its owner, so it gives up sender privacy.
+Every spend has the same shape and appends two notes, zero-amount outputs included, so spends look alike. A payment inside MIST hides among the notes of every Reserve because the transactions tree is shared, whereas a withdrawal reveals its Reserve and so hides only among that Reserve's notes. A spend with `auth_done = 0` names its owner, so it gives up sender privacy.

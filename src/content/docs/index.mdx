@@ -4,7 +4,7 @@ description: "MIST.cash is a protocol for private stablecoin payments on EVM cha
 template: splash
 hero:
   title: Private payments under each Reserve's rules
-  tagline: MIST moves ERC-20 assets between private notes on an EVM chain. A zero-knowledge proof authorises each move. Each Reserve enforces its own compliance rules.
+  tagline: MIST moves ERC-20 assets between private notes on an EVM chain. A zero-knowledge proof authorises each move, and each Reserve enforces its own compliance rules.
   actions:
     - text: How MIST works
       link: /how-it-works/
@@ -18,30 +18,30 @@ import RuledIndex from "../../components/RuledIndex.astro";
 
 ## What MIST is
 
-MIST is a protocol for private payments of ERC-20 assets on EVM chains. Value lives in private notes. A note is a hash that commits to an amount of one asset, its owner and the Reserve that holds it. Nobody can read a note from the chain. Its owner proves facts about it in zero knowledge.
+MIST is a protocol for private payments of ERC-20 assets on EVM chains. Value lives in private notes: a note is a hash that commits to an amount of one asset, its owner and the Reserve that holds it. Nobody can read a note from the chain; instead, its owner proves facts about it in zero knowledge.
 
-A spend consumes up to two notes and creates two new ones. It can also pay part of the value out to a public address. Observers see two nullifiers and two new note hashes. They do not see who was paid, which asset or how much.
+A spend consumes up to two notes and creates two new ones, and it can also pay part of the value out to a public address. Observers see two nullifiers, which mark the input notes as spent, and two new note hashes, but not who was paid, which asset or how much.
 
 ## Separate custody, one shared record
 
-Two kinds of contract split the work.
+Two kinds of contract share the work:
 
 - A **Reserve** holds the assets of the notes in its custody and stands for one compliance rule set. Its admin grants the permissions that run it: registering users, screening deposits, listing assets and updating metadata.
 - The **Chamber** keeps the record of every note, the spent markers and the list of Reserves. It verifies each proof and holds no assets.
 
-Funds under different rules never mix. Private payments from every Reserve are recorded in the same Chamber, so they look alike.
+Funds under different rules never mix, yet the Chamber records private payments from every Reserve together, so they look alike.
 
 ## Compliance per Reserve
 
-A Reserve can switch on four rules.
+Each Reserve can switch on four compliance rules:
 
 - **Asset list.** A Reserve accepts only the assets its admin lists, each with a minimum deposit.
-- **Registration.** At a Reserve with members, only registered users can spend. A registered user can later be removed.
+- **Registration.** A Reserve with members lets only its registered users spend, and a registered user can later be removed.
 - **Deposit screening.** A screener approves or rejects each deposit before its note joins the record. A depositor can always reclaim a pending deposit. A rejected deposit is refunded to the address the depositor named, the depositor by default.
 - **Key-holder visibility.** At a Reserve with members, every spend publishes its details encrypted for whoever holds the members' key exchanges: the sender, the asset and the amounts. Recipients appear only as commitments.
 
 :::note[Scope of these docs]
-These pages follow the protocol specification, which is the document of record, and the contracts in mistcash/core `main`. Where the specification describes something that is not built yet, the page says Planned. The protocol is pre-production: its keys come from a single-party setup.
+These pages follow the protocol specification, which is the document of record, and the contracts in mistcash/core `main`. Where the specification describes something the contracts do not yet have, the page marks it Planned. The protocol is pre-production: its keys come from a single-party setup.
 :::
 
 ## Where to go next

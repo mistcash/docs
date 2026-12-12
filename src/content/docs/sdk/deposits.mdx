@@ -5,7 +5,7 @@ sidebar:
   order: 5
 ---
 
-`deposit` approves a Reserve and deposits into a private note. At a Reserve with a screener the note waits in a queue until the screener approves it, and the depositor can reclaim it until then.
+`deposit` approves a Reserve to pull an asset and deposits it into a private note. At a Reserve with a screener, the note waits in a queue until the screener approves it, and the depositor can reclaim it until then.
 
 ## Depositing
 
@@ -33,15 +33,15 @@ const note = await client.deposit({ reserve, id: "alice (MIST)", amount, blindin
 | The Reserve has not listed the asset | `This reserve does not accept this token.` |
 | Amount is below the Reserve's minimum | `The minimum deposit at this reserve is N.` |
 
-At a Reserve without a screener the note carries `hash` and `txIndex` and is spendable at once. At a screened Reserve it carries `screening: "pending"`, `depositId` and `hash`, and is not spendable until `refreshScreening` sees it approved.
+At a Reserve without a screener, the note carries `hash` and `txIndex` and is spendable at once. At a screened Reserve, it carries `screening: "pending"`, `depositId` and `hash`, and is not spendable until `refreshScreening` sees the deposit approved.
 
 ## The asset list and minimum deposit
 
-Each Reserve lists the assets it takes, each with a minimum deposit. Nothing is depositable until a holder of `ASSETS` lists the asset with `setAssetMinDeposit`. A minimum of 0 delists it. See [Reserve administration](/sdk/reserve-administration/). The client reads `reserveAssetMinDeposit` for `book.token` before it sends the approve, so a rejected deposit costs no approval.
+Each Reserve lists the assets it takes, each with a minimum deposit. Nothing is depositable until a holder of `ASSETS` lists the asset with `setAssetMinDeposit`, and a minimum of 0 delists it (see [Reserve administration](/sdk/reserve-administration/)). Before sending the approve, the client reads `reserveAssetMinDeposit` for `book.token`, so a rejected deposit costs no approval.
 
 ## refundTo
 
-`refundTo` names who a rejected deposit refunds, and who may then reclaim it. It defaults to the sender. A router depositing for a user names the user.
+`refundTo` names who a rejected deposit refunds, and who may then reclaim it. It defaults to the sender, so a router depositing for a user names the user. The example names the user in the deposit, then calls `setDepositRefundTo` to set it again.
 
 ```ts
 import { MistClient, rand, type Hex } from "@mistcash/sdk";
@@ -55,11 +55,11 @@ const note = await client.deposit({ reserve, id: "alice (MIST)", amount, blindin
 await client.setDepositRefundTo(note.depositId!, userAddress);
 ```
 
-`setDepositRefundTo(depositId, refundTo)` changes the address while the deposit is pending. Only the depositor can call it, and the zero address reverts. At a Reserve without a screener there is no queue, so there is nothing to refund.
+`setDepositRefundTo(depositId, refundTo)` changes the address while the deposit is pending. Only the depositor can call it, and the zero address reverts. A Reserve without a screener has no queue, so there is nothing to refund.
 
 ## Screening
 
-A holder of `SCREENING` names a screener for a Reserve. Deposits into that Reserve are then queued, and their notes enter a transaction tree only after the screener approves them. What the screener checks is the screener's own policy. The SDK carries the decision and the evidence commitment.
+A holder of `SCREENING` names a screener for a Reserve. Deposits into that Reserve are then queued, and their notes enter a transaction tree only after the screener approves them. What the screener checks is its own policy; the SDK carries the decision and the evidence commitment. These methods read the queue and submit decisions:
 
 | Method | Does |
 | --- | --- |
@@ -70,7 +70,9 @@ A holder of `SCREENING` names a screener for a Reserve. Deposits into that Reser
 | `approveDeposits(ids, evidence)`, `rejectDeposits(ids, evidence)` | The screener's decision for a batch |
 | `reclaimDeposit(id)` | Takes a queued deposit back |
 
-`refreshScreening` moves each local note by what it finds. An approved note, which is in a tree, loses its `screening` flag and gets its `txIndex`. A note still queued keeps or takes `pending` or `rejected`. A pending note that left the queue without entering a tree is `reclaimed`. A rejected deposit that leaves the queue is `reclaimed` too, since rejection is final.
+`refreshScreening` updates each local note from the queue state. An approved note, which is in a tree, loses its `screening` flag and gets its `txIndex`, and a note still queued keeps or takes `pending` or `rejected`. A pending note that left the queue without entering a tree is `reclaimed`, and so is a rejected deposit that leaves the queue, since rejection is final.
+
+The example below is a screener service: it reads the queue, applies its own policy and submits one decision per batch with a shared evidence hash.
 
 ```ts
 import { keccak256, toHex } from "viem";
@@ -91,18 +93,20 @@ await client.rejectDeposits(rejected.map((deposit) => deposit.depositId), eviden
 ```
 
 - A batch skips ids that are no longer pending, for example one already reclaimed.
-- Approval rejects, instead of reverting, a deposit whose note is already in a tree (`DepositDuplicateRejected`). A mined `approveDeposits` therefore does not mean every id was approved. `refreshScreening` reads the outcome.
-- The screener is read when a deposit is decided. A new screener decides every deposit still queued.
+- Approval rejects a deposit whose note is already in a tree (`DepositDuplicateRejected`) instead of reverting, so a mined `approveDeposits` does not mean every id was approved. `refreshScreening` reads the outcome.
+- The Chamber reads the screener when a deposit is decided, so a new screener decides every deposit still queued.
 - Notes with `screening` set are never picked as spend inputs.
 
 ## Reclaiming
+
+Who may call `reclaimDeposit`, and who receives the refund, depends on the deposit's status.
 
 | Deposit status | Who may call `reclaimDeposit` | Who is paid |
 | --- | --- | --- |
 | Pending | The depositor only | The depositor |
 | Rejected | The depositor or `refundTo` | `refundTo`, which is the depositor when none was named |
 
-Reclaiming is never paused, so a screener or a pause cannot trap a deposit. After a reclaim the client marks the matching local note `reclaimed`.
+Reclaiming is never paused, so neither a screener nor a pause can trap a deposit. After a reclaim, the client marks the matching local note `reclaimed`. Pass the deposit id to `reclaimDeposit`:
 
 ```ts
 import { MistClient } from "@mistcash/sdk";

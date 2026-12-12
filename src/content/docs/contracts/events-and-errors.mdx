@@ -5,7 +5,7 @@ sidebar:
   order: 7
 ---
 
-The contracts emit an event for every note appended, every deposit decision, every registry change and every governance action, so an indexer can rebuild the record from logs. The reverts are plain strings except in the generated verifier and inherited OpenZeppelin code, which use custom errors.
+This page lists the events the Chamber, Reserve and ManagerSigRegistrar emit, and the revert reasons an integrator meets. The contracts emit an event for every note appended, every deposit decision, every registry change and every governance action, so an indexer can rebuild the record from logs. Reverts use plain strings, except in the generated verifier and inherited OpenZeppelin code, which use custom errors.
 
 ## Chamber events
 
@@ -17,7 +17,7 @@ The contracts emit an event for every note appended, every deposit decision, eve
 | `TxTreeOpened(uint256 indexed treeId, uint256 firstIndex)` | A full tree rolls over and tree `treeId` takes its first leaf. Not emitted for tree 0 |
 | `PrivateTransfer(uint256 indexed privateTxKey, uint256 newNote1, uint256 newNote2, uint256[] commitments)` | A spend publishes commitments. `commitments` is the full six-element preimage |
 
-A spend with no commitments emits only its two `NoteAppended` events. Nullifiers are not emitted. They are in `handleZkp`'s calldata and readable with `nullified`.
+A spend with no commitments emits only its two `NoteAppended` events. Nullifiers are not emitted; they are in `handleZkp`'s calldata and readable with `nullified`.
 
 ### Deposits
 
@@ -80,11 +80,17 @@ An unscreened deposit emits only `NoteAppended`.
 | --- | --- |
 | `SignaturesRevoked(address indexed reserve, uint256 indexed leaf, uint256 revocations)` | A `USERS` holder revokes every outstanding signature for a leaf. `revocations` is the new count |
 
-A successful `registerUser` emits nothing of its own. The Reserve's `UserRegistered` records it.
+A successful `registerUser` emits nothing of its own; the Reserve's `UserRegistered` records it.
 
 ## What to monitor
 
-Watch `VerifierUpdateProposed` and `UpgradeProposed` and compare their code hashes with the expected builds, and check that `TimelocksEnabled` was emitted. Watch `SpendsPaused`, `InflowsPaused`, `OwnershipTransferQueued` and `TxTreeOpened`, `ZkStateRootUpdated` for root churn, and each Reserve's `AdminTransferStarted` and `PermissionGranted`. Compare each Reserve's balances with the notes it custodies.
+An operator watching a deployment should do the following:
+
+- Compare the code hashes in `VerifierUpdateProposed` and `UpgradeProposed` with the expected builds, and check that `TimelocksEnabled` was emitted.
+- Watch `SpendsPaused`, `InflowsPaused`, `OwnershipTransferQueued` and `TxTreeOpened`.
+- Watch `ZkStateRootUpdated` for root churn.
+- Watch each Reserve's `AdminTransferStarted` and `PermissionGranted`.
+- Compare each Reserve's balances with the notes it custodies.
 
 ## Revert reasons
 
