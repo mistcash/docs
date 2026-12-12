@@ -1,6 +1,6 @@
 ---
 title: Circuits
-description: "PrimaryTransactionCircuit, the one Groth16 circuit behind every MIST spend: its shape, public inputs and checks."
+description: "The shape, public inputs and checks of PrimaryTransactionCircuit, the Groth16 circuit used in published MIST deployments."
 sidebar:
   label: Circuits overview
   order: 0
@@ -8,9 +8,9 @@ sidebar:
 
 import RuledIndex from "../../../components/RuledIndex.astro";
 
-Every MIST spend is one Groth16 proof of one circuit, `PrimaryTransactionCircuit`, written in Go with gnark and proven over BN254. This page summarises the circuit's shape, public inputs, checks and cost, and links to the pages that cover each in detail.
+The [published deployments](/contracts/deployments/) use one Groth16 proof per spend. The Go prover uses gnark to prove `PrimaryTransactionCircuit` over BN254.
 
-The circuit enforces the money rules: nothing is printed or destroyed. Value is pooled and moved from one set of notes to another, or withdrawn on-chain.
+This circuit and the [STARK spend circuit in review](/circuits/stark-spends/) both require the input amounts to equal the output amounts plus any withdrawal.
 
 ## Shape
 

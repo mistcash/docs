@@ -1,0 +1,66 @@
+---
+title: STARK spend proofs (in review)
+description: "How the proposed STwo prover and Solidity verifier check a MIST spend, what the Chamber encodes and how to verify a spend locally."
+sidebar:
+  order: 7
+---
+
+In [core PR #237](https://github.com/mistcash/core/pull/237), the [Rust prover](https://github.com/mistcash/core/pull/234) uses STwo to generate a Circle STARK for each spend. The Solidity contract `MistSpendVerifier` checks the proof directly on-chain without a trusted setup.
+
+:::note[Integration status]
+The [published deployments](/contracts/deployments/) and [`@mistcash/sdk` 0.6.0](/sdk/prover-backends/) use Groth16. The [STARK contracts](https://github.com/mistcash/core/pull/226) require a fresh Chamber because they compute the Chamber ID and tree roots with BLAKE2b instead of Poseidon2.
+:::
+
+## What changes for a wallet
+
+A [spend](/how-it-works/#a-notes-life) takes two inputs and creates two outputs in one Reserve and one asset. Both circuits require the input amounts to equal the output amounts plus any public withdrawal.
+
+| Groth16 | STARK |
+| --- | --- |
+| Poseidon2 hashes for notes and tree nodes | BLAKE2b with a separate domain for each use. The contracts require the EIP-152 precompile |
+| The [nullifier](/how-it-works/#nullifiers) is the note hash with the blinding incremented by one | The wallet hashes the blinding and the note hash together in the `nullify` domain |
+| Merkle paths contain 30 siblings, sorted at each level | Paths contain 30 siblings in slot order and the leaf index, which selects one of four slots at each level |
+| 14 public inputs, including a hash of the auditor commitments | 504 public bytes, including the auditor data itself |
+
+Wallet developers can check note hashes, nullifiers and encoded public inputs against the [protocol vectors](https://github.com/mistcash/core/blob/88ca7e5dcdf26e90d23336664d577af2a7d9990a/testdata/stwo/protocol_vectors.json).
+
+## Public input encoding
+
+The caller passes `proof`, a `SpendInputs` struct and `auditorData` to [`Chamber.handleZkp`](https://github.com/mistcash/core/pull/233). The Chamber uses [`SpendInputsCodec.encode`](https://github.com/mistcash/core/blob/88ca7e5dcdf26e90d23336664d577af2a7d9990a/contracts/lib/SpendInputs.sol) to pack the struct and auditor data into 504 bytes (`pi_bytes`).
+
+| Byte offset | Encoding |
+| --- | --- |
+| 0, 32 | `nullifier1` and `nullifier2`, 32 bytes each |
+| 64, 96 | `newNote1` and `newNote2`, 32 bytes each |
+| 128, 160 | `transactionsRoot` and `stateRoot`, 32 bytes each |
+| 192 | `withdrawAmount`, 16 bytes in little-endian order, below 2^120 |
+| 208, 232, 256 | `withdrawAsset`, `withdrawReserve` and `withdrawTo`, each a 20-byte address followed by four zero bytes |
+| 280, 312 | `txPayload` and `owner`, 32 bytes each |
+| 344 | `authDone`, 0 or 1 followed by seven zero bytes |
+| 352 | `privateTxKey`, a 32-byte public identifier |
+| 384 | `ciphertext`, 120 bytes |
+
+The encoder accepts either 152 bytes of auditor data or an empty byte string, which it encodes as 152 zero bytes. The Chamber emits `PrivateTransfer` only if at least one of those bytes is non-zero.
+
+## On-chain checks
+
+The Chamber passes the proof and the 504 public bytes separately to [`MistSpendVerifier`](https://github.com/mistcash/core/pull/236) through `verifySpend(proof, publicInputs)`. Each verifier accepts one profile, `P128C` or `P128J`. Its `configId()` identifies the circuit and proof parameters that the prover must match.
+
+The Rust and Solidity verifiers include all 504 public bytes in the Keccak-256 transcript. Changing `withdrawTo` or `txPayload` invalidates the proof even though neither field enters the balance calculation.
+
+The verifier reverts on an invalid proof. After verification the Chamber checks both roots and requires the caller to match `owner` when `authDone` is false. It marks the nullifiers as spent in turn, so it rejects both a replay and two equal nullifiers in one spend.
+
+## Verify a spend locally
+
+Run the CLI check from the root of [core at `88ca7e5`](https://github.com/mistcash/core/tree/88ca7e5dcdf26e90d23336664d577af2a7d9990a) with the [pinned Rust toolchain](https://github.com/mistcash/core/blob/88ca7e5dcdf26e90d23336664d577af2a7d9990a/stwo-circuits/rust-toolchain.toml).
+
+```sh
+cd stwo-circuits
+cargo test --locked \
+  --release -p mist-cli \
+  --test cli spend_prove
+```
+
+The CLI spends notes worth 100 and 50 units to create notes worth 120 and 30. It proves the spend at `P128C` and encodes it for Solidity.
+
+The Rust verifier must accept the original proof and reject each copy with a changed withdrawal recipient, public input byte or proof byte. The check also verifies that the key holder can decrypt the original auditor data.

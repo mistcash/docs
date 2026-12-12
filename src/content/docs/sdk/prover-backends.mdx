@@ -5,7 +5,9 @@ sidebar:
   order: 9
 ---
 
-The SDK proves with one Go prover in two builds: `mist.wasm` on the CPU and `mist-webgpu.wasm`, which runs the heavy steps as WebGPU compute shaders. Both use the same proving key, so both produce proofs the same `ChamberVerifier` accepts.
+`@mistcash/sdk` 0.6.0 ships two builds of the Go prover. `mist.wasm` runs on the CPU and `mist-webgpu.wasm` runs the heavy steps as WebGPU compute shaders. Both use the same proving key and produce Groth16 proofs for `ChamberVerifier`.
+
+The [STARK prover in review](/circuits/stark-spends/) requires a different Chamber and is outside this SDK release.
 
 ## Choosing
 
