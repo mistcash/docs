@@ -34,6 +34,8 @@ The keys behind the verifier come from a single-party setup; see [Circuits](/cir
 
 ### Replacing it
 
+These steps apply to Groth16 verifiers. The [STARK proposal](/circuits/stark-spends/) requires a fresh Chamber because it changes the Chamber ID and the hashes in every tree.
+
 1. From `core/contracts`, run `../../core-deploy/scripts/build.sh`. It writes `src/ChamberVerifier.sol`, and a new fixture when the keys changed. Review the diff and commit it with the new keys.
 2. Deploy the new verifier.
 3. Until timelocks are enabled, the Chamber owner calls `setVerifier(newVerifier)` and it is live at once. After that, the owner calls `proposeVerifier(newVerifier)` and publishes the code hash from `VerifierUpdateProposed`.

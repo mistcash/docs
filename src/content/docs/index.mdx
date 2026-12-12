@@ -41,7 +41,7 @@ Each Reserve can switch on four compliance rules:
 - **Key-holder visibility.** At a Reserve with members, every spend publishes its details encrypted for whoever holds the members' key exchanges: the sender, the asset and the amounts. Recipients appear only as commitments.
 
 :::note[Scope of these docs]
-These pages follow the protocol specification, which is the document of record, and the contracts in mistcash/core `main`. Where the specification describes something the contracts do not yet have, the page marks it Planned. The protocol is pre-production: its keys come from a single-party setup.
+The protocol specification is authoritative. These pages follow `mistcash/core` on `main` and mark unimplemented features from the specification as Planned. The pre-production contracts use Groth16 keys from a single-party setup. [STARK spend proofs](/circuits/stark-spends/) are in review.
 :::
 
 ## Where to go next
@@ -50,7 +50,7 @@ These pages follow the protocol specification, which is the document of record, 
   items={[
     { href: "/how-it-works/", title: "How MIST works", body: "Notes, owners, nullifiers, the three moves of a payment and who sees what." },
     { href: "/architecture/", title: "Architecture", body: "The Chamber, Reserves, the verifier, the cryptography and the trust model." },
-    { href: "/circuits/", title: "Circuits", body: "The Groth16 circuit behind every spend: its inputs, its checks and its cost." },
+    { href: "/circuits/", title: "Circuits", body: "The inputs, checks and cost of the Groth16 spend circuit." },
     { href: "/contracts/", title: "Contracts", body: "Chamber, Reserve, ChamberVerifier and ManagerSigRegistrar." },
     { href: "/sdk/", title: "SDK", body: "@mistcash/sdk: proving on the user's device and the client for the contracts." },
   ]}
