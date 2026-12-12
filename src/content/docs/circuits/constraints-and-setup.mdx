@@ -9,7 +9,7 @@ This page gives the measured constraint count of `PrimaryTransactionCircuit`, th
 
 ## Constraint counts
 
-Core commits the count of every circuit and gadget in `core/circuits/build/.constraint-snapshot`, and the figures below are that file at core `fa7b92d`, unchanged since `cf1413d`. Core's `TestConstraintSnapshotMatchesCompile` compiles each entry that core builds and fails if any count differs from the committed file.
+The [Groth16 snapshot at `ead766c`](https://github.com/mistcash/core/blob/ead766cef94d2821ba7474784864e40dba986d40/circuits/build/.constraint-snapshot) gives the counts below. Core's `TestConstraintSnapshotMatchesCompile` compiles each entry that core builds and fails if any count differs from the committed file.
 
 | Circuit or gadget | Constraints |
 | --- | --- |
@@ -27,7 +27,7 @@ Each gadget is measured on a small wrapper circuit that also asserts the result 
 
 The count is the same for every spend: dummy inputs, messaging on or off, and either `auth_done` mode change only witness values, never the circuit's shape. Each conditional rule is a `Select` or a conditional equality, and every Merkle fold is computed whether or not its result is used.
 
-The snapshot also lists circuits built in `core-deploy/experiments`: `CompliantTransactionCircuit`, `OuterGroth16Circuit`, `OuterGroth16TwoProofCircuit` and `PrimaryChamberWrappingCircuit`. None has a proving key, a verifier or a contract path, and none is part of the protocol.
+The four experimental circuits in the snapshot are `CompliantTransactionCircuit`, `OuterGroth16Circuit`, `OuterGroth16TwoProofCircuit` and `PrimaryChamberWrappingCircuit`. None has a proving key, a verifier or a contract path, and none is part of the protocol.
 
 ## Proof system
 
@@ -43,7 +43,7 @@ Groth16 over BN254 is not post-quantum. The circuit performs no elliptic-curve o
 
 ## Trusted setup
 
-The keys come from one run of gnark's BN254 Groth16 setup, `groth16_bn254.Setup` in `core/scripts/gen`, so the setup is single-party: no multi-party computation ceremony has been run for this circuit.
+One party generated the keys with gnark's BN254 Groth16 setup.
 
 Groth16 security rests on destroying the setup's secret randomness. Anyone who kept it could forge a proof for any public inputs, including a withdrawal, and the Chamber would accept it, so with a single-party setup users trust that one party.
 
@@ -53,24 +53,24 @@ The current keys are for development. The specification requires a multi-party c
 
 ## Artifacts
 
-`core-deploy/scripts/build.sh` builds every artifact from the circuit in one pass.
+The Groth16 build produces these artifacts.
 
-| Artifact | Path |
+| Artifact | Contents or location |
 | --- | --- |
-| Constraint system, proving key | `core-deploy/dist/prover/cs`, `core-deploy/dist/prover/pk` |
-| Verifying key | `core-deploy/dist/vk.json` |
+| Constraint system, proving key | The compiled R1CS and the matching Groth16 proving key |
+| Verifying key | The public parameters for the same circuit and setup |
 | Solidity verifier | Exported by gnark, then committed as `core/contracts/src/ChamberVerifier.sol` |
 | End-to-end fixture | `core/testdata/e2e_fixture.json`, a real proof the Foundry suite verifies |
 | Constraint snapshot | `core/circuits/build/.constraint-snapshot` |
-| Prover WASM | `core-deploy/dist/mist.wasm`, which embeds the constraint system and proving key |
+| Prover WASM | [`mist.wasm`](/sdk/prover-backends/) embeds the constraint system and proving key |
 
-`scripts/gen` reuses the stored keys and skips the setup when the compiled constraint system matches the stored one byte for byte and the stored keys load; otherwise it runs a new setup.
+A build can reuse the stored keys only when they load and the compiled constraint system matches the stored one byte for byte.
 
 ## Changing the circuit
 
-- `core/circuits/src` is frozen once deployed: any change to its constraints invalidates the keys, the verifier and the fixture, so new circuits are built in `core-deploy/experiments`.
+- Changing the deployed circuit's constraints invalidates its keys, verifier and fixture.
 - Moving Go code can invalidate the proving key, because gnark records solver-hint function paths in the serialized constraint system. Renaming the package that defines `hintShouldSwap` changes those bytes even with identical constraints, and every hint is registered in `gadgets.InitHints()`.
 - A gnark upgrade changes the serialized constraint system, not the circuit. The constraint system is re-serialized with the new gnark, the setup is skipped, and the verifier regenerates identically.
 - A newly generated verifier is not live. Regenerating `ChamberVerifier.sol` changes nothing on-chain; the Chamber owner installs the new verifier, and once timelocks are enabled it can go live only after a 7-day timelock. See [Contracts](/contracts/).
 
-The specification plans three circuit changes, each its own circuit version with its own setup and verifier: exit spends, then sequential identifiers, then a relayer fee leg. All three are **Planned**.
+A Groth16 exit proof would need its own circuit version, setup and verifier. The [STwo public exit](/circuits/stark-spends/#public-exit) takes an address-owned note opening directly.
