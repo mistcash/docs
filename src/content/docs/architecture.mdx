@@ -5,7 +5,7 @@ description: "The Chamber, Reserves, the verifier and the circuit, the cryptogra
 
 import Architecture from "../../components/diagrams/Architecture.astro";
 
-This page describes the contracts and the circuit that make up MIST, the state the Chamber keeps, the cryptography, the roles with power over the protocol and the known limits. A network has one Chamber, any number of Reserves, one circuit and a generated verifier. Funds sit in Reserves, and the record of who owns what sits in the Chamber.
+The [STwo deployment](/circuits/stark-spends/) uses the `P100` verifier and BLAKE2b trees. The architecture below describes [Groth16 deployments](/contracts/deployments/#groth16). Both keep funds in Reserves and the note record in the Chamber.
 
 <Architecture />
 
@@ -52,7 +52,7 @@ The zkState tree and each transactions tree have depth 10 and four children per 
 
 ## Cryptography
 
-MIST pairs a Groth16 proof system on BN254 with Poseidon2 hashing:
+The Groth16 deployment pairs a proof system on BN254 with Poseidon2 hashing:
 
 | Primitive | Choice |
 | --- | --- |
