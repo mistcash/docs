@@ -1,0 +1,66 @@
+---
+// Renders src/data/stark-deployments.json (`npm run deployments`), one table per network.
+import deployments from "../data/stark-deployments.json";
+
+const NETWORKS: Record<string, { name: string; explorer: string }> = {
+  "11155111": { name: "Sepolia", explorer: "https://sepolia.etherscan.io/address/" },
+};
+const ZERO = "0x0000000000000000000000000000000000000000";
+
+const networks = Object.entries(deployments).map(([chainId, book]) => {
+  const network = NETWORKS[chainId] ?? { name: `Chain ${chainId}`, explorer: "" };
+  const rows = [
+    ["Chamber (proxy)", book.chamber],
+    ["Chamber implementation", book.chamberImplementation],
+    [`MistSpendVerifier (${book.profile.name})`, book.verifier],
+    ["StwoPcsModule", book.verifierModules.StwoPcsModule],
+    ["StwoFriModule", book.verifierModules.StwoFriModule],
+    ["SpendAirModule", book.verifierModules.SpendAirModule],
+    ["ManagerSigRegistrar", book.registrar],
+    ["Cash-like pool (default Reserve)", book.defaultReserve],
+    ["FeeVault", book.feeVault],
+    ["USDC", book.usdc],
+    ["USDT", book.usdt],
+    ["WETH", book.weth],
+    ["Development Reserve", book.reserve],
+    ["Mock asset", book.token],
+    ["ReserveDeployer (library)", book.libraries.ReserveDeployer],
+  ].filter(([, address]) => address !== ZERO);
+  return { chainId, ...network, profile: book.profile, rows };
+});
+---
+
+{
+  networks.map((n) => (
+    <>
+      <h3 id={`stark-chain-${n.chainId}`}>{n.name} ({n.chainId})</h3>
+      <p>
+        Spend profile <code>{n.profile.name}</code>, config ID <code>{n.profile.configId}</code>.
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th>Contract</th>
+            <th>Address</th>
+          </tr>
+        </thead>
+        <tbody>
+          {n.rows.map(([label, address]) => (
+            <tr>
+              <td>{label}</td>
+              <td>
+                {n.explorer ? (
+                  <a href={`${n.explorer}${address}`}>
+                    <code>{address}</code>
+                  </a>
+                ) : (
+                  <code>{address}</code>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
+  ))
+}
