@@ -13,7 +13,8 @@
     "copyrules": "node scripts/copy-rules.mjs",
     "linkcheck": "linkinator dist --recurse --silent --skip \"^https?://(?!localhost|127\\.0\\.0\\.1)\"",
     "deployments": "node scripts/sync-deployments.mjs",
-    "deployments:check": "node scripts/sync-deployments.mjs --check"
+    "deployments:check": "node scripts/sync-deployments.mjs --check",
+    "deployments:legacy": "node scripts/sync-deployments.mjs --legacy"
   },
   "dependencies": {
     "@astrojs/starlight": "^0.34.0",

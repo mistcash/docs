@@ -31,7 +31,7 @@ const networks = Object.entries(deployments).map(([chainId, book]) => {
 {
   networks.map((n) => (
     <>
-      <h2 id={`chain-${n.chainId}`}>{n.name} ({n.chainId})</h2>
+      <h3 id={`chain-${n.chainId}`}>{n.name} ({n.chainId})</h3>
       <table>
         <thead>
           <tr>
