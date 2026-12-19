@@ -1,11 +1,11 @@
 ---
-title: STARK spend proofs (in review)
+title: STARK spend proofs
 description: "STwo public inputs, local verification, caller-owned public exits, Reserve fees and restrictions on secret owners after removal."
 sidebar:
   order: 7
 ---
 
-The [Rust prover](https://github.com/mistcash/core/blob/1a9a3c2387cd48127901d9c673f6c01d93697d2a/stwo-circuits/README.md) uses STwo to generate a Circle STARK for each spend. The Solidity contract `MistSpendVerifier` checks the proof directly on-chain without a trusted setup.
+The [Rust prover](https://github.com/mistcash/core/blob/9926829aeeaef20c6edbd6ba42e405453dbedfbf/stwo-circuits/README.md) uses STwo to generate a Circle STARK for each spend. The Solidity contract `MistSpendVerifier` checks the proof directly on-chain without a trusted setup.
 
 :::note[Integration status]
 The [STwo deployment](/contracts/deployments/#stwo) runs the `P100` profile with mock assets. The [Groth16 deployments](/contracts/deployments/#groth16) and [`@mistcash/sdk` 0.6.0](/sdk/prover-backends/) cannot use these proofs, because the STARK contracts compute the Chamber ID and tree roots with BLAKE2b instead of Poseidon2.
@@ -22,7 +22,7 @@ A [spend](/how-it-works/#a-notes-life) takes two inputs and creates two outputs 
 | Merkle paths contain 30 siblings, sorted at each level | Paths contain 30 siblings in slot order and the leaf index, which selects one of four slots at each level |
 | 14 public inputs, including a hash of the auditor commitments | 504 public bytes, including the auditor data itself |
 
-Wallet developers can check note hashes, nullifiers and encoded public inputs against the [protocol vectors](https://github.com/mistcash/core/blob/1a9a3c2387cd48127901d9c673f6c01d93697d2a/testdata/stwo/protocol_vectors.json).
+Wallet developers can check note hashes, nullifiers and encoded public inputs against the [protocol vectors](https://github.com/mistcash/core/blob/9926829aeeaef20c6edbd6ba42e405453dbedfbf/testdata/stwo/protocol_vectors.json).
 
 ## Public exit
 
@@ -47,7 +47,7 @@ Calldata exposes the blinding, Reserve, asset and amount. The event `PublicExit(
 
 ### Payout conditions
 
-A spend pause blocks both paths. An inflow pause or delisting leaves withdrawals available. The [Reserve](https://github.com/mistcash/core/blob/1a9a3c2387cd48127901d9c673f6c01d93697d2a/contracts/src/Reserve.sol) checks `assetMaxAmount` on deposits and proof withdrawals. Zero means uncapped. A public exit requires a Reserve with `withdrawExit`. Upgrading the Chamber alone cannot add this function to a deployed Reserve.
+A spend pause blocks both paths. An inflow pause or delisting leaves withdrawals available. The [Reserve](https://github.com/mistcash/core/blob/9926829aeeaef20c6edbd6ba42e405453dbedfbf/contracts/src/Reserve.sol) checks `assetMaxAmount` on deposits and proof withdrawals. Zero means uncapped. A public exit requires a Reserve with `withdrawExit`. Upgrading the Chamber alone cannot add this function to a deployed Reserve.
 
 Both paths pay the Reserve fee in effect at settlement. The Reserve deducts `floor(amount × feeBps / 10000)`. A positive rate requires a fee vault. The admin can raise the rate to 100%, leaving the recipient zero. A failed payout rolls back the nullifier and transfers.
 
@@ -57,7 +57,7 @@ A MIST Address requires a proof. At a Reserve with members, an unregistered secr
 
 ## Public input encoding
 
-The caller passes `proof`, a `SpendInputs` struct and `auditorData` to [`Chamber.handleZkp`](https://github.com/mistcash/core/blob/1a9a3c2387cd48127901d9c673f6c01d93697d2a/contracts/src/Chamber.sol). The Chamber uses [`SpendInputsCodec.encode`](https://github.com/mistcash/core/blob/1a9a3c2387cd48127901d9c673f6c01d93697d2a/contracts/lib/SpendInputs.sol) to pack the struct and auditor data into 504 bytes (`pi_bytes`).
+The caller passes `proof`, a `SpendInputs` struct and `auditorData` to [`Chamber.handleZkp`](https://github.com/mistcash/core/blob/9926829aeeaef20c6edbd6ba42e405453dbedfbf/contracts/src/Chamber.sol). The Chamber uses [`SpendInputsCodec.encode`](https://github.com/mistcash/core/blob/9926829aeeaef20c6edbd6ba42e405453dbedfbf/contracts/lib/SpendInputs.sol) to pack the struct and auditor data into 504 bytes (`pi_bytes`).
 
 | Byte offset | Encoding |
 | --- | --- |
@@ -75,14 +75,13 @@ The encoder accepts either 152 bytes of auditor data or an empty byte string, wh
 
 ## On-chain checks
 
-The Chamber passes the proof and the 504 public bytes separately to [`MistSpendVerifier`](https://github.com/mistcash/core/blob/1a9a3c2387cd48127901d9c673f6c01d93697d2a/contracts/src/verifier/MistSpendVerifier.sol) through `verifySpend(proof, publicInputs)`. Each verifier accepts one [profile](https://github.com/mistcash/core/blob/1a9a3c2387cd48127901d9c673f6c01d93697d2a/stwo-circuits/crates/mist-air/src/profiles.rs), `P100` (the default) or `P128C`, and the prover must use the same one. `configId()` commits to the AIR ID and the PCS config. `profile()` also returns the preprocessed root and the round proof-of-work bits, which the config ID leaves out. The verifier's runtime code hash identifies the whole profile.
+The Chamber passes the proof and the 504 public bytes separately to [`MistSpendVerifier`](https://github.com/mistcash/core/blob/9926829aeeaef20c6edbd6ba42e405453dbedfbf/contracts/src/verifier/MistSpendVerifier.sol) through `verifySpend(proof, publicInputs)`. Each verifier accepts one [profile](https://github.com/mistcash/core/blob/9926829aeeaef20c6edbd6ba42e405453dbedfbf/stwo-circuits/crates/mist-air/src/profiles.rs), and the prover must use the same one. `P100` is the only named profile. `configId()` commits to the AIR ID and the PCS config. `profile()` also returns the preprocessed root and the round proof-of-work bits, which the config ID leaves out. The verifier's runtime code hash identifies the whole profile.
 
 | Profile | FRI queries | Query proof of work | Round proof of work | `security_bits` | Proof bytes | `verifySpend` transaction gas |
 | --- | --- | --- | --- | --- | --- | --- |
 | `P100` | 19 | 24 | 0, 0 | 100 | 83,788–86,092 | 6.74M–6.83M |
-| `P128C` | 26 | 24 | 26, 12 | 128 | 105,840–112,592 | 8.17M–8.46M |
 
-`security_bits` is STwo's conjectured estimate for the FRI query stage, `pow_bits + log_blowup_factor × n_queries`. Neither profile establishes that many bits for the whole protocol. Proof sizes and gas range over the five committed fixtures of each profile. On the published STwo deployment, seven `handleZkp` spends used 7,793,609–8,657,375 gas each, with 82,404–86,916 calldata bytes.
+`security_bits` is STwo's conjectured estimate for the FRI query stage, `pow_bits + log_blowup_factor × n_queries`. It does not establish that many bits for the whole protocol. Proof sizes and gas range over the five committed `P100` fixtures. On the published STwo deployment, seven `handleZkp` spends used 7,793,609–8,657,375 gas each, with 82,404–86,916 calldata bytes.
 
 The Rust and Solidity verifiers include all 504 public bytes in the Keccak-256 transcript. Changing `withdrawTo` or `txPayload` invalidates the proof even though neither field enters the balance calculation.
 
@@ -90,7 +89,7 @@ The verifier reverts on an invalid proof. After verification the Chamber checks 
 
 ## Verify a spend locally
 
-Run the CLI check from the root of [core at `1a9a3c2`](https://github.com/mistcash/core/tree/1a9a3c2387cd48127901d9c673f6c01d93697d2a) with the [pinned Rust toolchain](https://github.com/mistcash/core/blob/1a9a3c2387cd48127901d9c673f6c01d93697d2a/stwo-circuits/rust-toolchain.toml).
+Run the CLI check from the root of [core at `9926829`](https://github.com/mistcash/core/tree/9926829aeeaef20c6edbd6ba42e405453dbedfbf) with the [pinned Rust toolchain](https://github.com/mistcash/core/blob/9926829aeeaef20c6edbd6ba42e405453dbedfbf/stwo-circuits/rust-toolchain.toml).
 
 ```sh
 cd stwo-circuits
