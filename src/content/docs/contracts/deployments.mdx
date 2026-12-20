@@ -14,7 +14,7 @@ The cash-like pool is the default Reserve. Anyone can deposit, transfer and with
 
 ## STwo
 
-These deployments verify [STARK spend proofs](/circuits/stark-spends/) with `MistSpendVerifier` and its three modules. Each verifier accepts one spend profile, named with its config ID below. Prove with the same profile. The books come from `deployments/stark/<chainId>.json` in `mistcash/core`.
+These deployments verify [STARK spend proofs](/circuits/stark-spends/) with `MistSpendVerifier` and its three modules. Match the prover to the verifier profile and configuration ID below. The [published spend circuit](https://github.com/mistcash/core/blob/9926829aeeaef20c6edbd6ba42e405453dbedfbf/stwo-circuits/crates/mist-circuit/src/spend.rs) requires a registered key when the users root is non-zero. The addresses below do not support the [STwo registration flag](/circuits/stark-spends/#reserve-registration). The books come from `deployments/stark/<chainId>.json` in `mistcash/core`.
 
 <StarkDeployments />
 

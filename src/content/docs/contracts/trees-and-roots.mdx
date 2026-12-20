@@ -47,7 +47,7 @@ Asking the Chamber for one note's proof tells the node operator which note the c
 
 ## The zkState tree
 
-The zkState tree has one leaf per Reserve:
+On STwo, a [change to the registration policy](/circuits/stark-spends/#policy-changes-and-roots) retires superseded roots immediately. The Groth16 Chamber computes one leaf per Reserve as follows.
 
 ```text
 leaf = H3(reserve, reserveConfig, usersRoot)

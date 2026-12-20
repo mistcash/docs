@@ -1,14 +1,14 @@
 ---
 title: STARK spend proofs
-description: "STwo public inputs, local verification, caller-owned public exits, Reserve fees and restrictions on secret owners after removal."
+description: "STwo Reserve registration, public transfers and withdrawals, public inputs and local verification."
 sidebar:
   order: 7
 ---
 
-The [Rust prover](https://github.com/mistcash/core/blob/9926829aeeaef20c6edbd6ba42e405453dbedfbf/stwo-circuits/README.md) uses STwo to generate a Circle STARK for each spend. The Solidity contract `MistSpendVerifier` checks the proof directly on-chain without a trusted setup.
+The [Rust prover](https://github.com/mistcash/core/blob/6fd7b8c86d8e52236f79221a9b496665c4ccbc07/stwo-circuits/README.md) uses STwo to generate a Circle STARK for each spend. The Solidity contract `MistSpendVerifier` checks the proof directly on-chain without a trusted setup.
 
 :::note[Integration status]
-The [STwo deployment](/contracts/deployments/#stwo) runs the `P100` profile with mock assets. The [Groth16 deployments](/contracts/deployments/#groth16) and [`@mistcash/sdk` 0.6.0](/sdk/prover-backends/) cannot use these proofs, because the STARK contracts compute the Chamber ID and tree roots with BLAKE2b instead of Poseidon2.
+The [published STwo deployment](/contracts/deployments/#stwo) infers registration from the users root. The registration flag requires a fresh deployment with matching Chamber, Reserve, verifier and prover builds. Check `configId()` and the full verifier profile even when both builds say `P100`. The [Groth16 deployments](/contracts/deployments/#groth16) and [`@mistcash/sdk` 0.6.0](/sdk/prover-backends/) use Poseidon2 roots and cannot use STwo proofs.
 :::
 
 ## What changes for a wallet
@@ -22,42 +22,53 @@ A [spend](/how-it-works/#a-notes-life) takes two inputs and creates two outputs 
 | Merkle paths contain 30 siblings, sorted at each level | Paths contain 30 siblings in slot order and the leaf index, which selects one of four slots at each level |
 | 14 public inputs, including a hash of the auditor commitments | 504 public bytes, including the auditor data itself |
 
-Wallet developers can check note hashes, nullifiers and encoded public inputs against the [protocol vectors](https://github.com/mistcash/core/blob/9926829aeeaef20c6edbd6ba42e405453dbedfbf/testdata/stwo/protocol_vectors.json).
+Wallet developers can check note hashes, nullifiers and encoded public inputs against the [protocol vectors](https://github.com/mistcash/core/blob/6fd7b8c86d8e52236f79221a9b496665c4ccbc07/testdata/stwo/protocol_vectors.json).
 
-## Public exit
+## Reserve registration
 
-Only the wallet or contract that owns a note can call `Chamber.publicExit`. It can withdraw one note in full without a prover, a membership check or an auditor key. The caller can withdraw after removal or without ever registering, at Reserves with or without messaging.
+The Chamber owner sets the initial policy in `registerReserve(admin, keyHash, keyInputPoint, registrationRequired)`. Only the Reserve admin can change it with `Reserve.setRegistrationRequired(bool)`. The policy applies to existing and future notes. Read `Reserve.registrationRequired()` before spending, even if the users tree is empty.
 
-| Field | `publicExit` | `handleZkp` |
+| `registrationRequired` | Sender | Auditor data |
 | --- | --- | --- |
-| Authorisation | The owning address calls | The owner calls for a wallet or contract. Anyone can submit a secret owner's proof |
-| Payout | The caller receives the full amount less the Reserve fee | The proof binds the gross amount and `withdrawTo` |
-| Spend record | One nullifier, no outputs or auditor identifier | Two nullifiers and two new notes. A Reserve with members requires messaging |
-| Withdrawal cap | Exempt | The cap applies even with two zero-amount outputs |
+| `false` | Spends without registration | Empty |
+| `true` | Proves a registered key with its Merkle path | Non-zero identifier and encrypted message |
+| `true` | Omits the key and chooses a public spend | Zero identifier and plaintext message |
 
-### Open a note
+The default pool starts with registration disabled. In this mode the Reserve rejects `addUser` and the circuit rejects registered keys, even if the users tree still contains members. A `USERS` holder can remove a member while registration is disabled. Re-enabling registration restores access for the remaining keys.
 
-1. Select an unspent note that the Chamber appended after a deposit or a private payment. A pending or rejected deposit follows the reclaim path.
-2. Call `publicExit(reserve, asset, amount, blinding)` on the Chamber proxy from the owning address. The [STwo SDK](https://github.com/mistcash/sdk/blob/66b17603f876eec95681c1aa9a115eaf6d815aaf/src/stark/index.ts) builds this calldata with `encodePublicExit(note, caller)`. Use the full committed amount in base units.
-3. The Chamber requires a registered Reserve and a positive amount below 2^120. It rebuilds the note from its Chamber ID, the supplied opening and the caller. It checks that the note exists and consumes the same nullifier as an ordinary spend. Either path blocks a replay through the other.
+A registered spend proves that both inputs have the same owner and that `H_user(owner ‖ ukx)` belongs to `usersRoot`. The proof binds the identifier and encrypted message to `ukx`, the secret shared with the Reserve manager, and an 8-bit key index. An invalid path fails verification. The Chamber rejects a reused identifier.
 
-:::caution[Opening a note is public]
-Calldata exposes the blinding, Reserve, asset and amount. The event `PublicExit(note, nullifier, owner)` links the note to its owner. Use an independent blinding per note. A proof withdrawal reveals the payout address and gross amount but omits the note opening.
+### Policy changes and roots
+
+Each spend proves that the Chamber's zkState tree contains the Reserve's leaf. The 92-byte preimage contains two 32-byte hashes, an eight-byte little-endian flag (0 or 1) and the 20-byte Reserve address.
+
+```text
+H_zkstate(reserveConfig ‖ usersRoot ‖ u64le(registrationRequired) ‖ reserve)
+```
+
+Indexers read the initial flag from `ReserveRegistered` and apply each `ReserveRegistrationUpdated(reserve, registrationRequired)`. The Reserve emits `RegistrationRequiredSet` on a change. Setting the same value has no effect.
+
+A change retires older zkState roots immediately. One root covers every Reserve, so a payment at another Reserve may need a fresh proof. `ZkStateHistoryRetired` gives the cutoff. Superseded roots normally remain valid for 10 minutes after membership changes, provided their expiry exceeds the cutoff. If the tree returns to an identical root, the Chamber accepts that root again.
+
+## Public spends
+
+When registration is required, a sender without a registered key can still transfer or withdraw through `Chamber.handleZkp`. This works before anyone joins and after removal. The proof checks each real input against the transactions tree and conserves value. Both inputs must belong to one sender, including any dummy.
+
+A zero encryption mask leaves the payment details in plaintext. Existing notes keep their original blindings, which the proof does not publish. Use fresh random blindings for new notes and zero-amount dummies.
+
+:::caution[Public payment details remain on-chain]
+The proof reveals the sender, each recipient, both output amounts and the asset. Owners appear as wallet addresses, contract addresses or MIST Addresses. The proof keeps the MIST owner's secret private even though anyone can read the payment.
 :::
 
-### Payout conditions
+## Withdrawals
 
-A spend pause blocks both paths. An inflow pause or delisting leaves withdrawals available. The [Reserve](https://github.com/mistcash/core/blob/9926829aeeaef20c6edbd6ba42e405453dbedfbf/contracts/src/Reserve.sol) checks `assetMaxAmount` on deposits and proof withdrawals. Zero means uncapped. A public exit requires a Reserve with `withdrawExit`. Upgrading the Chamber alone cannot add this function to a deployed Reserve.
+Every withdrawal requires a spend proof. The proof binds the gross amount and `withdrawTo`. The Chamber publishes the amount, asset, Reserve and payout address. For a full withdrawal both output amounts are zero.
 
-Both paths pay the Reserve fee in effect at settlement. The Reserve deducts `floor(amount × feeBps / 10000)`. A positive rate requires a fee vault. The admin can raise the rate to 100%, leaving the recipient zero. A failed payout rolls back the nullifier and transfers.
-
-### Removed and unregistered secret owners
-
-A MIST Address requires a proof. At a Reserve with members, an unregistered secret owner cannot withdraw, even in full. A removed member can use a state root containing their leaf for up to 10 minutes. Once the last such root expires, the member needs to register again. A relayer cannot replace membership. This risk blocks production use where a Reserve can remove secret owners.
+The spend pause and `assetMaxAmount` apply to every withdrawal. A zero cap means uncapped. An inflow pause or delisting leaves withdrawals available. The Reserve deducts `floor(amount × feeBps / 10000)` at settlement. A positive rate requires a fee vault. The admin can raise the rate to 100%, leaving the recipient zero. A failed payout rolls back the nullifiers and transfers.
 
 ## Public input encoding
 
-The caller passes `proof`, a `SpendInputs` struct and `auditorData` to [`Chamber.handleZkp`](https://github.com/mistcash/core/blob/9926829aeeaef20c6edbd6ba42e405453dbedfbf/contracts/src/Chamber.sol). The Chamber uses [`SpendInputsCodec.encode`](https://github.com/mistcash/core/blob/9926829aeeaef20c6edbd6ba42e405453dbedfbf/contracts/lib/SpendInputs.sol) to pack the struct and auditor data into 504 bytes (`pi_bytes`).
+The caller passes `proof`, a `SpendInputs` struct and `auditorData` to [`Chamber.handleZkp`](https://github.com/mistcash/core/blob/6fd7b8c86d8e52236f79221a9b496665c4ccbc07/contracts/src/Chamber.sol). The Chamber uses [`SpendInputsCodec.encode`](https://github.com/mistcash/core/blob/6fd7b8c86d8e52236f79221a9b496665c4ccbc07/contracts/lib/SpendInputs.sol) to pack the struct and auditor data into 504 bytes (`pi_bytes`).
 
 | Byte offset | Encoding |
 | --- | --- |
@@ -68,20 +79,28 @@ The caller passes `proof`, a `SpendInputs` struct and `auditorData` to [`Chamber
 | 208, 232, 256 | `withdrawAsset`, `withdrawReserve` and `withdrawTo`, each a 20-byte address followed by four zero bytes |
 | 280, 312 | `txPayload` and `owner`, 32 bytes each |
 | 344 | `authDone`, 0 or 1 followed by seven zero bytes |
-| 352 | `privateTxKey`, a 32-byte public identifier |
-| 384 | `ciphertext`, 120 bytes |
+| 352 | `privateTxKey`, a 32-byte identifier or zero |
+| 384 | `ciphertext`, 120 bytes of encrypted data, plaintext or zeros |
 
-The encoder accepts either 152 bytes of auditor data or an empty byte string, which it encodes as 152 zero bytes. The Chamber emits `PrivateTransfer` only if at least one of those bytes is non-zero.
+The Chamber accepts empty auditor data or exactly 152 bytes. The first 32 bytes hold the identifier. The remaining 120 bytes encode two owners or owner commitments in output order (32 bytes each), two little-endian output amounts (16 bytes each), the 20-byte asset address and four zero bytes.
+
+| Spend | Message | Chamber event |
+| --- | --- | --- |
+| Registration disabled | Empty, encoded as 152 zero bytes | Neither transfer event |
+| Registered | Encrypted output owner commitments, amounts and asset | `PrivateTransfer`, with a single-use identifier |
+| Public | Recipient owners in plaintext, zero for each dummy, followed by amounts and asset | `PublicTransfer(owner, newNote1, newNote2, plaintext)`, indexed by sender |
+
+The Chamber never consumes the zero identifier. An opted-in withdrawal receiver gets the original `auditorData` in `mistInput`, including the zero identifier on a public spend. The sender appears separately in `owner` at byte 312.
 
 ## On-chain checks
 
-The Chamber passes the proof and the 504 public bytes separately to [`MistSpendVerifier`](https://github.com/mistcash/core/blob/9926829aeeaef20c6edbd6ba42e405453dbedfbf/contracts/src/verifier/MistSpendVerifier.sol) through `verifySpend(proof, publicInputs)`. Each verifier accepts one [profile](https://github.com/mistcash/core/blob/9926829aeeaef20c6edbd6ba42e405453dbedfbf/stwo-circuits/crates/mist-air/src/profiles.rs), and the prover must use the same one. `P100` is the only named profile. `configId()` commits to the AIR ID and the PCS config. `profile()` also returns the preprocessed root and the round proof-of-work bits, which the config ID leaves out. The verifier's runtime code hash identifies the whole profile.
+The Chamber passes the proof and the 504 public bytes separately to [`MistSpendVerifier`](https://github.com/mistcash/core/blob/6fd7b8c86d8e52236f79221a9b496665c4ccbc07/contracts/src/verifier/MistSpendVerifier.sol) through `verifySpend(proof, publicInputs)`. Each verifier accepts one [profile](https://github.com/mistcash/core/blob/6fd7b8c86d8e52236f79221a9b496665c4ccbc07/stwo-circuits/crates/mist-air/src/profiles.rs), and the prover must use the same one. `P100` is the only named profile. `configId()` commits to the AIR ID and the PCS config. `profile()` also returns the preprocessed root and the round proof-of-work bits, which the config ID leaves out. The verifier's runtime code hash identifies the whole profile.
 
 | Profile | FRI queries | Query proof of work | Round proof of work | `security_bits` | Proof bytes | `verifySpend` transaction gas |
 | --- | --- | --- | --- | --- | --- | --- |
 | `P100` | 19 | 24 | 0, 0 | 100 | 83,788–86,092 | 6.74M–6.83M |
 
-`security_bits` is STwo's conjectured estimate for the FRI query stage, `pow_bits + log_blowup_factor × n_queries`. It does not establish that many bits for the whole protocol. Proof sizes and gas range over the five committed `P100` fixtures. On the published STwo deployment, seven `handleZkp` spends used 7,793,609–8,657,375 gas each, with 82,404–86,916 calldata bytes.
+`security_bits` is STwo's conjectured estimate for the FRI query stage, `pow_bits + log_blowup_factor × n_queries`. It does not establish that many bits for the whole protocol. Proof sizes and gas refer to the five `P100` fixtures at [core `9926829`](https://github.com/mistcash/core/tree/9926829aeeaef20c6edbd6ba42e405453dbedfbf). On the published STwo deployment, seven `handleZkp` spends used 7,793,609–8,657,375 gas each, with 82,404–86,916 calldata bytes.
 
 The Rust and Solidity verifiers include all 504 public bytes in the Keccak-256 transcript. Changing `withdrawTo` or `txPayload` invalidates the proof even though neither field enters the balance calculation.
 
@@ -89,32 +108,37 @@ The verifier reverts on an invalid proof. After verification the Chamber checks 
 
 ## Browser integration
 
-The [STwo SDK source](https://github.com/mistcash/sdk/tree/66b17603f876eec95681c1aa9a115eaf6d815aaf) supports `P100` only. A wallet serves `stark-worker.js` and `mist-stark.wasm` from the same SDK build and passes their URLs to `loadStarkProver`. WebGPU also needs `stark-gpu.js` and its `gpuUrl`. The worker checks the WASM digest before compilation.
+The [STwo SDK source](https://github.com/mistcash/sdk/tree/377cb3e1a1c703e76951c78c1dff1d7e64e6009a) supports `P100` only. A wallet serves `stark-worker.js` and `mist-stark.wasm` from the same SDK build and passes their URLs to `loadStarkProver`. WebGPU also needs `stark-gpu.js` and its `gpuUrl`. The worker checks the WASM digest before compilation.
 
 `readStarkState` compares the verifier's configuration ID and full profile with `P100`. The wallet still needs a trusted deployment address and RPC. A matching profile alone cannot authenticate contract code.
 
+### Choose a spend
+
+`readStarkState` returns `request.registration_required` and the users tree at the same block. Include `...state.request` in both `prover.preview` and `prover.prove`. Keep `users_leaves` even when the sender omits the key. The prover builds the path for a supplied key.
+
+| Spend | Request fields |
+| --- | --- |
+| Registration disabled | Omit `ukx`, `key_index` and `public_spend` |
+| Registered | Supply a non-zero 32-byte `ukx` and an unused `key_index` from 0 to 255 |
+| Public | Set `public_spend: true` and omit `ukx` and `key_index` |
+
+For each public output with a positive amount, supply a non-zero `owner` and a private `blinding` alongside `amount` and `owner_commitment`. The proof checks that `H_ownercm(blinding ‖ owner)` equals the commitment. A dummy output needs only its zero `amount` and `owner_commitment`. The SDK rejects an invalid key or a missing opt-in without switching modes.
+
+Identical notes share a nullifier, so only one can be spent. The CLI rejects a positive output that repeats a note in the supplied history. Another prover or a concurrent payment can still create a duplicate.
+
 ## Verify a spend locally
 
-Run the CLI check from the root of [core at `9926829`](https://github.com/mistcash/core/tree/9926829aeeaef20c6edbd6ba42e405453dbedfbf) with the [pinned Rust toolchain](https://github.com/mistcash/core/blob/9926829aeeaef20c6edbd6ba42e405453dbedfbf/stwo-circuits/rust-toolchain.toml).
+Run the CLI checks from the root of [core at `6fd7b8c`](https://github.com/mistcash/core/tree/6fd7b8c86d8e52236f79221a9b496665c4ccbc07) with the [pinned Rust toolchain](https://github.com/mistcash/core/blob/6fd7b8c86d8e52236f79221a9b496665c4ccbc07/stwo-circuits/rust-toolchain.toml).
 
 ```sh
 cd stwo-circuits
 cargo test --locked \
   --release -p mist-cli \
-  --test cli spend_prove
+  --test cli -- spend_prove public_spend_requires an_optional_reserve
 ```
 
-The CLI spends notes worth 100 and 50 units to create notes worth 120 and 30. It proves the spend at `P100`, the default, and encodes it for Solidity.
+The CLI checks that disabled registration rejects a registered key. It also checks that a public spend requires consent and a matching owner and blinding for each positive output.
+
+For a registered spend, the CLI combines notes worth 100 and 50 units to create notes worth 120 and 30. It proves the spend at `P100`, the default, and encodes it for Solidity.
 
 The Rust verifier must accept the original proof and reject each copy with a changed withdrawal recipient, public input byte or proof byte. The check also verifies that the key holder can decrypt the original auditor data.
-
-## Check the public exit locally
-
-With the contract dependencies initialised, run the Foundry checks from the same repository root.
-
-```sh
-cd contracts
-forge test --match-contract PublicExitTest
-```
-
-The checks cover removal, fee deductions above the cap, rollback and replay across both paths. The suite uses a mock verifier for proof calls.

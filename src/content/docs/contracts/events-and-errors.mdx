@@ -5,7 +5,9 @@ sidebar:
   order: 7
 ---
 
-This page lists the events the Chamber, Reserve and ManagerSigRegistrar emit, and the revert reasons an integrator meets. The contracts emit an event for every note appended, every deposit decision, every registry change and every governance action, so an indexer can rebuild the record from logs. Reverts use plain strings, except in the generated verifier and inherited OpenZeppelin code, which use custom errors.
+These events and reverts cover Groth16. On STwo, `ReserveRegistered` takes a final `bool registrationRequired`. See [policy changes](/circuits/stark-spends/#policy-changes-and-roots) for `ReserveRegistrationUpdated` and [auditor data](/circuits/stark-spends/#public-input-encoding) for `PublicTransfer` and `PrivateTransfer`.
+
+An indexer can rebuild the record from events for notes, deposit decisions, registry changes and governance actions. Reverts use plain strings, except in the generated verifier and inherited OpenZeppelin code, which use custom errors.
 
 ## Chamber events
 

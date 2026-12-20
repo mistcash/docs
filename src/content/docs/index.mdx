@@ -20,7 +20,7 @@ import RuledIndex from "../../components/RuledIndex.astro";
 
 MIST is a protocol for private payments of ERC-20 assets on EVM chains. Value lives in private notes: a note is a hash that commits to an amount of one asset, its owner and the Reserve that holds it. Nobody can read a note from the chain; instead, its owner proves facts about it in zero knowledge.
 
-A spend consumes up to two notes and creates two new ones, and it can also pay part of the value out to a public address. Observers see two nullifiers, which mark the input notes as spent, and two new note hashes, but not who was paid, which asset or how much.
+A spend consumes up to two notes, creates two new ones and can also pay a public address. Observers see two nullifiers, which mark the inputs as spent, and two new note hashes. A private payment hides the asset and amounts. A [public STwo spend](/circuits/stark-spends/#public-spends) reveals them along with the sender and recipients.
 
 ## Separate custody, one shared record
 
@@ -33,15 +33,15 @@ Funds under different rules never mix, yet the Chamber records private payments 
 
 ## Compliance per Reserve
 
-Each Reserve can switch on four compliance rules:
+Each Reserve follows its own rules.
 
 - **Asset list.** A Reserve accepts only the assets its admin lists, each with a minimum deposit.
-- **Registration.** A Reserve with members lets only its registered users spend, and a registered user can later be removed.
+- **Registration.** On Groth16, a Reserve with members lets only members spend. The Reserve admin controls [STwo registration](/circuits/stark-spends/#reserve-registration). Disabling it lets users spend without joining. When the Reserve requires registration, a sender without a registered key can still transfer or withdraw publicly.
 - **Deposit screening.** A screener approves or rejects each deposit before its note joins the record. A depositor can always reclaim a pending deposit. A rejected deposit is refunded to the address the depositor named, the depositor by default.
-- **Key-holder visibility.** At a Reserve with members, every spend publishes its details encrypted for whoever holds the members' key exchanges: the sender, the asset and the amounts. Recipients appear only as commitments.
+- **Key-holder visibility.** A spend with a registered key lets the key holder identify the sender and read the asset, output amounts and recipient commitments.
 
 :::note[Scope of these docs]
-The protocol specification is authoritative. These pages mark unimplemented features from the specification as Planned. Most pages describe the contracts of the [Groth16 deployments](/contracts/deployments/#groth16), whose keys come from a single-party setup. [STARK spend proofs](/circuits/stark-spends/) run on the [STwo deployment](/contracts/deployments/#stwo).
+The protocol specification is authoritative. These pages mark unimplemented features from the specification as Planned. Most pages describe the contracts of the [Groth16 deployments](/contracts/deployments/#groth16), whose keys come from a single-party setup. The [published STwo deployment](/contracts/deployments/#stwo) uses a different verifier configuration from the STwo registration guide.
 :::
 
 ## Where to go next
@@ -50,7 +50,7 @@ The protocol specification is authoritative. These pages mark unimplemented feat
   items={[
     { href: "/how-it-works/", title: "How MIST works", body: "Notes, owners, nullifiers, the three moves of a payment and who sees what." },
     { href: "/architecture/", title: "Architecture", body: "The Chamber, Reserves, the verifier, the cryptography and the trust model." },
-    { href: "/circuits/stark-spends/", title: "STwo spends", body: "P100 proofs, verifier checks and recovery after removal." },
+    { href: "/circuits/stark-spends/", title: "STwo spends", body: "P100 proofs, registration, public transfers and withdrawals." },
     { href: "/circuits/", title: "Groth16 circuits", body: "The inputs, checks and cost of the Groth16 spend circuit." },
     { href: "/contracts/", title: "Contracts", body: "Chamber, Reserve, ChamberVerifier and ManagerSigRegistrar." },
     { href: "/sdk/", title: "SDK", body: "@mistcash/sdk: proving on the user's device and the client for the contracts." },

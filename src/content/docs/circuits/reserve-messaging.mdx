@@ -8,7 +8,7 @@ sidebar:
 import Figure from "../../../components/diagrams/Figure.astro";
 import Cell from "../../../components/diagrams/Cell.astro";
 
-At a Reserve with registered users, every spend must come from a member and must publish its details encrypted under a key that member shares with the Reserve's key holder, who decrypts them. The primary circuit does the encryption itself; no second circuit is involved.
+On Groth16, a Reserve with members requires every sender to prove membership. The circuit encrypts spend details for the key holder. On STwo, the Reserve admin sets the [registration policy](/circuits/stark-spends/#reserve-registration).
 
 ## The Reserve's zkState leaf
 

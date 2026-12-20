@@ -5,7 +5,7 @@ description: "Notes, owners and nullifiers, the three moves of a MIST payment, w
 
 import NoteLife from "../../components/diagrams/NoteLife.astro";
 
-This page follows a payment through MIST and shows what each party can see. A payment has three moves: a deposit into a Reserve, the contract that holds the assets of the notes in its custody; a private payment inside MIST; and an optional withdrawal to a public address.
+This page follows a Groth16 payment. For STwo, see [Reserve registration and public spends](/circuits/stark-spends/#reserve-registration). A payment starts with a deposit into a Reserve, the contract that holds the assets. The owner can then pay privately inside MIST or withdraw to a public address.
 
 <NoteLife />
 
