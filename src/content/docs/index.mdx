@@ -20,7 +20,7 @@ import RuledIndex from "../../components/RuledIndex.astro";
 
 MIST is a protocol for private payments of ERC-20 assets on EVM chains. Value lives in private notes: a note is a hash that commits to an amount of one asset, its owner and the Reserve that holds it. Nobody can read a note from the chain; instead, its owner proves facts about it in zero knowledge.
 
-A spend consumes up to two notes, creates two new ones and can also pay a public address. Observers see two nullifiers, which mark the inputs as spent, and two new note hashes. A private payment hides the asset and amounts. A [public STwo spend](/circuits/stark-spends/#public-spends) reveals them along with the sender and recipients.
+A spend consumes up to two notes, creates two new ones and can also pay a public address. Observers see two nullifiers, which mark the inputs as spent, and two new note hashes. A private payment hides the asset and amounts. A [public STwo spend](/circuits/stark-spends/#public-spends) reveals them along with the sender, the spent notes and the output owner commitments.
 
 ## Separate custody, one shared record
 

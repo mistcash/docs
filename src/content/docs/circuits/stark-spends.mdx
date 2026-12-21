@@ -5,7 +5,7 @@ sidebar:
   order: 7
 ---
 
-The [Rust prover](https://github.com/mistcash/core/blob/a34674462e51e2ac5f64df79ce207f5ed8de14a8/stwo-circuits/README.md) uses STwo to generate a Circle STARK for each spend. The Solidity contract `MistSpendVerifier` checks the proof directly on-chain without a trusted setup.
+The [Rust prover](https://github.com/mistcash/core/blob/c4d18e54d4985504a6bf941fa119cda1ecb1412e/stwo-circuits/README.md) uses STwo to generate a Circle STARK for each spend. The Solidity contract `MistSpendVerifier` checks the proof directly on-chain without a trusted setup.
 
 :::note[Integration status]
 The [published STwo deployment](/contracts/deployments/#stwo) predates the registration policy. The policy requires a fresh deployment with matching Chamber, Reserve, verifier and prover builds. Check `configId()` and the full verifier profile even when both builds say `P100`. The [Groth16 deployments](/contracts/deployments/#groth16) and [`@mistcash/sdk` 0.6.0](/sdk/prover-backends/) use Poseidon2 roots and cannot use STwo proofs.
@@ -20,9 +20,9 @@ A [spend](/how-it-works/#a-notes-life) takes two inputs and creates two outputs 
 | Poseidon2 hashes for notes and tree nodes | BLAKE2b with a separate domain for each use. The contracts require the EIP-152 precompile |
 | The [nullifier](/how-it-works/#nullifiers) is the note hash with the blinding incremented by one | The wallet hashes the blinding and the note hash together in the `nullify` domain |
 | Merkle paths contain 30 siblings, sorted at each level | Paths contain 30 siblings in slot order and the leaf index, which selects one of four slots at each level |
-| 14 public inputs, including a hash of the auditor commitments | 504 public bytes, including the auditor data itself |
+| 14 public inputs, including a hash of the auditor commitments | 568 public bytes, including the auditor data itself |
 
-Wallet developers can check note hashes, nullifiers and encoded public inputs against the [protocol vectors](https://github.com/mistcash/core/blob/a34674462e51e2ac5f64df79ce207f5ed8de14a8/testdata/stwo/protocol_vectors.json).
+Wallet developers can check note hashes, nullifiers and encoded public inputs against the [protocol vectors](https://github.com/mistcash/core/blob/c4d18e54d4985504a6bf941fa119cda1ecb1412e/testdata/stwo/protocol_vectors.json).
 
 ## Reserve registration
 
@@ -54,10 +54,10 @@ Turning registration on retires older zkState roots immediately, because they le
 
 When registration is required, a sender without a registered key can still transfer or withdraw through `Chamber.handleZkp`. This works before anyone joins and after removal. The proof checks each real input against the transactions tree and conserves value. Both inputs must belong to one sender, including any dummy.
 
-A zero encryption mask leaves the payment details in plaintext. Existing notes keep their original blindings, which the proof does not publish. Use fresh random blindings for new notes and zero-amount dummies.
+A zero encryption mask leaves the message in plaintext. Existing notes keep their original blindings, which the proof does not publish. Use fresh random blindings for new notes and zero-amount dummies.
 
 :::caution[Public payment details remain on-chain]
-The proof reveals the sender, each recipient, both output amounts and the asset. Owners appear as wallet addresses, contract addresses or MIST Addresses. The proof keeps the MIST owner's secret private even though anyone can read the payment.
+The proof reveals the sender, the hashes of both spent notes, both output owner commitments, both output amounts and the asset. The sender appears as a wallet address, contract address or MIST Address. Recipients appear only as owner commitments. The proof keeps the MIST owner's secret private even though anyone can read the payment.
 :::
 
 ## Withdrawals
@@ -68,7 +68,7 @@ The spend pause and `assetMaxAmount` apply to every withdrawal. A zero cap means
 
 ## Public input encoding
 
-The caller passes `proof`, a `SpendInputs` struct and `auditorData` to [`Chamber.handleZkp`](https://github.com/mistcash/core/blob/a34674462e51e2ac5f64df79ce207f5ed8de14a8/contracts/src/Chamber.sol). The Chamber uses [`SpendInputsCodec.encode`](https://github.com/mistcash/core/blob/a34674462e51e2ac5f64df79ce207f5ed8de14a8/contracts/lib/SpendInputs.sol) to pack the struct and auditor data into 504 bytes (`pi_bytes`).
+The caller passes `proof`, a `SpendInputs` struct and `auditorData` to [`Chamber.handleZkp`](https://github.com/mistcash/core/blob/c4d18e54d4985504a6bf941fa119cda1ecb1412e/contracts/src/Chamber.sol). The Chamber uses [`SpendInputsCodec.encode`](https://github.com/mistcash/core/blob/c4d18e54d4985504a6bf941fa119cda1ecb1412e/contracts/lib/SpendInputs.sol) to pack the struct and auditor data into 568 bytes (`pi_bytes`).
 
 | Byte offset | Encoding |
 | --- | --- |
@@ -80,29 +80,38 @@ The caller passes `proof`, a `SpendInputs` struct and `auditorData` to [`Chamber
 | 280, 312 | `txPayload` and `owner`, 32 bytes each |
 | 344 | `authDone`, 0 or 1 followed by seven zero bytes |
 | 352 | `privateTxKey`, a 32-byte identifier or zero |
-| 384 | `ciphertext`, 120 bytes of encrypted data, plaintext or zeros |
+| 384 | `ciphertext`, 184 bytes of encrypted data, plaintext or zeros |
 
-The Chamber accepts empty auditor data or exactly 152 bytes. The first 32 bytes hold the identifier. The remaining 120 bytes encode two owners or owner commitments in output order (32 bytes each), two little-endian output amounts (16 bytes each), the 20-byte asset address and four zero bytes.
+The Chamber accepts empty auditor data or exactly 216 bytes. The first 32 bytes hold the identifier. The remaining 184 bytes hold the message.
+
+| Message offset | Field |
+| --- | --- |
+| 0, 32 | The note hashes of input 1 and input 2, 32 bytes each. A dummy input contributes its computed hash |
+| 64, 96 | The owner commitments of output 1 and output 2, 32 bytes each |
+| 128, 144 | The amounts of output 1 and output 2, 16 bytes each in little-endian order |
+| 160 | The asset, a 20-byte address followed by four zero bytes |
+
+Each input note hash is the leaf an earlier spend or deposit appended, so whoever reads the message can link the spend to the notes it consumed. A dummy's hash matches no leaf.
 
 | Spend | Message | Chamber event |
 | --- | --- | --- |
-| Registration disabled | Empty, encoded as 152 zero bytes | Neither transfer event |
-| Registered | Encrypted output owner commitments, amounts and asset | `PrivateTransfer`, with a single-use identifier |
-| Public | Recipient owners in plaintext, zero for each dummy, followed by amounts and asset | `PublicTransfer(owner, newNote1, newNote2, plaintext)`, indexed by sender |
+| Registration disabled | Empty, encoded as 216 zero bytes | Neither transfer event |
+| Registered | The message, encrypted | `PrivateTransfer`, with a single-use identifier |
+| Public | The message in plaintext | `PublicTransfer(owner, newNote1, newNote2, plaintext)`, indexed by sender |
 
 The Chamber never consumes the zero identifier. An opted-in withdrawal receiver gets the original `auditorData` in `mistInput`, including the zero identifier on a public spend. The sender appears separately in `owner` at byte 312.
 
 ## On-chain checks
 
-The Chamber passes the proof and the 504 public bytes separately to [`MistSpendVerifier`](https://github.com/mistcash/core/blob/a34674462e51e2ac5f64df79ce207f5ed8de14a8/contracts/src/verifier/MistSpendVerifier.sol) through `verifySpend(proof, publicInputs)`. Each verifier accepts one [profile](https://github.com/mistcash/core/blob/a34674462e51e2ac5f64df79ce207f5ed8de14a8/stwo-circuits/crates/mist-air/src/profiles.rs), and the prover must use the same one. `P100` is the only named profile. `configId()` commits to the AIR ID and the PCS config. `profile()` also returns the preprocessed root and the round proof-of-work bits, which the config ID leaves out. The verifier's runtime code hash identifies the whole profile.
+The Chamber passes the proof and the 568 public bytes separately to [`MistSpendVerifier`](https://github.com/mistcash/core/blob/c4d18e54d4985504a6bf941fa119cda1ecb1412e/contracts/src/verifier/MistSpendVerifier.sol) through `verifySpend(proof, publicInputs)`. Each verifier accepts one [profile](https://github.com/mistcash/core/blob/c4d18e54d4985504a6bf941fa119cda1ecb1412e/stwo-circuits/crates/mist-air/src/profiles.rs), and the prover must use the same one. `P100` is the only named profile. `configId()` commits to the AIR ID and the PCS config. `profile()` also returns the preprocessed root and the round proof-of-work bits, which the config ID leaves out. The verifier's runtime code hash identifies the whole profile.
 
 | Profile | FRI queries | Query proof of work | Round proof of work | `security_bits` | Proof bytes | `verifySpend` transaction gas |
 | --- | --- | --- | --- | --- | --- | --- |
-| `P100` | 19 | 24 | 0, 0 | 100 | 82,140–85,068 | 6.69M–6.80M |
+| `P100` | 19 | 24 | 0, 0 | 100 | 84,812–85,836 | 6.82M–6.84M |
 
-`security_bits` is STwo's conjectured estimate for the FRI query stage, `pow_bits + log_blowup_factor × n_queries`. It does not establish that many bits for the whole protocol. Proof sizes and gas refer to the five `P100` fixtures at [core `a346744`](https://github.com/mistcash/core/tree/a34674462e51e2ac5f64df79ce207f5ed8de14a8). On the published STwo deployment, seven `handleZkp` spends used 7,793,609–8,657,375 gas each, with 82,404–86,916 calldata bytes.
+`security_bits` is STwo's conjectured estimate for the FRI query stage, `pow_bits + log_blowup_factor × n_queries`. It does not establish that many bits for the whole protocol. Proof sizes and gas refer to the five `P100` fixtures at [core `c4d18e5`](https://github.com/mistcash/core/tree/c4d18e54d4985504a6bf941fa119cda1ecb1412e). On the published STwo deployment, seven `handleZkp` spends used 7,793,609–8,657,375 gas each, with 82,404–86,916 calldata bytes.
 
-The Rust and Solidity verifiers include all 504 public bytes in the Keccak-256 transcript. Changing `withdrawTo` or `txPayload` invalidates the proof even though neither field enters the balance calculation.
+The Rust and Solidity verifiers include all 568 public bytes in the Keccak-256 transcript. Changing `withdrawTo` or `txPayload` invalidates the proof even though neither field enters the balance calculation.
 
 The verifier reverts on an invalid proof. After verification the Chamber checks both roots and requires the caller to match `owner` when `authDone` is false. It marks the nullifiers as spent in turn, so it rejects both a replay and two equal nullifiers in one spend.
 
@@ -122,13 +131,13 @@ The [STwo SDK source](https://github.com/mistcash/sdk/tree/9b0dda5ca781384be3dc0
 | Registered | Supply a non-zero 32-byte `ukx` and an unused `key_index` from 0 to 255 |
 | Public | Set `public_spend: true` and omit `ukx` and `key_index` |
 
-For each public output with a positive amount, supply a non-zero `owner` and a private `blinding` alongside `amount` and `owner_commitment`. The proof checks that `H_ownercm(blinding ‖ owner)` equals the commitment. A dummy output needs only its zero `amount` and `owner_commitment`. The SDK rejects an invalid key or a missing opt-in without switching modes.
+Every output takes only `owner_commitment` and `amount`, in each mode. The SDK rejects an invalid key or a missing opt-in without switching modes.
 
 Identical notes share a nullifier, so only one can be spent. Neither the proof nor the CLI rejects a repeated note: use fresh random blindings.
 
 ## Verify a spend locally
 
-Run the CLI checks from the root of [core at `a346744`](https://github.com/mistcash/core/tree/a34674462e51e2ac5f64df79ce207f5ed8de14a8) with the [pinned Rust toolchain](https://github.com/mistcash/core/blob/a34674462e51e2ac5f64df79ce207f5ed8de14a8/stwo-circuits/rust-toolchain.toml).
+Run the CLI checks from the root of [core at `c4d18e5`](https://github.com/mistcash/core/tree/c4d18e54d4985504a6bf941fa119cda1ecb1412e) with the [pinned Rust toolchain](https://github.com/mistcash/core/blob/c4d18e54d4985504a6bf941fa119cda1ecb1412e/stwo-circuits/rust-toolchain.toml).
 
 ```sh
 cd stwo-circuits
@@ -137,7 +146,7 @@ cargo test --locked \
   --test cli -- spend_prove a_public_spend_needs_consent a_key_needs_registration_on
 ```
 
-The CLI checks that disabled registration rejects a registered key. It also checks that a public spend requires consent and a matching owner and blinding for each positive output.
+The CLI checks that disabled registration rejects a registered key. It also checks that a public spend requires consent and publishes the expected plaintext.
 
 For a registered spend, the CLI combines notes worth 100 and 50 units to create notes worth 120 and 30. It proves the spend at `P100`, the default, and encodes it for Solidity.
 
