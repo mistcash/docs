@@ -5,10 +5,10 @@ sidebar:
   order: 7
 ---
 
-The [Rust prover](https://github.com/mistcash/core/blob/6fd7b8c86d8e52236f79221a9b496665c4ccbc07/stwo-circuits/README.md) uses STwo to generate a Circle STARK for each spend. The Solidity contract `MistSpendVerifier` checks the proof directly on-chain without a trusted setup.
+The [Rust prover](https://github.com/mistcash/core/blob/a34674462e51e2ac5f64df79ce207f5ed8de14a8/stwo-circuits/README.md) uses STwo to generate a Circle STARK for each spend. The Solidity contract `MistSpendVerifier` checks the proof directly on-chain without a trusted setup.
 
 :::note[Integration status]
-The [published STwo deployment](/contracts/deployments/#stwo) infers registration from the users root. The registration flag requires a fresh deployment with matching Chamber, Reserve, verifier and prover builds. Check `configId()` and the full verifier profile even when both builds say `P100`. The [Groth16 deployments](/contracts/deployments/#groth16) and [`@mistcash/sdk` 0.6.0](/sdk/prover-backends/) use Poseidon2 roots and cannot use STwo proofs.
+The [published STwo deployment](/contracts/deployments/#stwo) predates the registration policy. The policy requires a fresh deployment with matching Chamber, Reserve, verifier and prover builds. Check `configId()` and the full verifier profile even when both builds say `P100`. The [Groth16 deployments](/contracts/deployments/#groth16) and [`@mistcash/sdk` 0.6.0](/sdk/prover-backends/) use Poseidon2 roots and cannot use STwo proofs.
 :::
 
 ## What changes for a wallet
@@ -22,7 +22,7 @@ A [spend](/how-it-works/#a-notes-life) takes two inputs and creates two outputs 
 | Merkle paths contain 30 siblings, sorted at each level | Paths contain 30 siblings in slot order and the leaf index, which selects one of four slots at each level |
 | 14 public inputs, including a hash of the auditor commitments | 504 public bytes, including the auditor data itself |
 
-Wallet developers can check note hashes, nullifiers and encoded public inputs against the [protocol vectors](https://github.com/mistcash/core/blob/6fd7b8c86d8e52236f79221a9b496665c4ccbc07/testdata/stwo/protocol_vectors.json).
+Wallet developers can check note hashes, nullifiers and encoded public inputs against the [protocol vectors](https://github.com/mistcash/core/blob/a34674462e51e2ac5f64df79ce207f5ed8de14a8/testdata/stwo/protocol_vectors.json).
 
 ## Reserve registration
 
@@ -40,15 +40,15 @@ A registered spend proves that both inputs have the same owner and that `H_user(
 
 ### Policy changes and roots
 
-Each spend proves that the Chamber's zkState tree contains the Reserve's leaf. The 92-byte preimage contains two 32-byte hashes, an eight-byte little-endian flag (0 or 1) and the 20-byte Reserve address.
+Each spend proves that the Chamber's zkState tree contains the Reserve's leaf. The 84-byte preimage contains two 32-byte hashes and the 20-byte Reserve address.
 
 ```text
-H_zkstate(reserveConfig ‖ usersRoot ‖ u64le(registrationRequired) ‖ reserve)
+H_zkstate(reserveConfig ‖ usersRoot ‖ reserve)
 ```
 
-Indexers read the initial flag from `ReserveRegistered` and apply each `ReserveRegistrationUpdated(reserve, registrationRequired)`. The Reserve emits `RegistrationRequiredSet` on a change. Setting the same value has no effect.
+The Chamber commits the policy through `usersRoot`: 0 while registration is off, 1 while it is on before the first member, and the users-tree root otherwise. No membership path leads to 1, so a Reserve with no members accepts only public spends. `ReserveRegistered` and `ReserveConfigUpdated` carry this value, so indexers rebuild every leaf from them. The Reserve emits `RegistrationRequiredSet` on a change. Setting the same value has no effect.
 
-A change retires older zkState roots immediately. One root covers every Reserve, so a payment at another Reserve may need a fresh proof. `ZkStateHistoryRetired` gives the cutoff. Superseded roots normally remain valid for 10 minutes after membership changes, provided their expiry exceeds the cutoff. If the tree returns to an identical root, the Chamber accepts that root again.
+Turning registration on retires older zkState roots immediately, because they let a spend skip registration. One root covers every Reserve, so a payment at another Reserve may need a fresh proof. `ZkStateHistoryRetired` gives the cutoff. Turning registration off, the first registration and other membership changes leave superseded roots valid for 10 minutes, provided their expiry exceeds the cutoff. If the tree returns to an identical root, the Chamber accepts that root again.
 
 ## Public spends
 
@@ -68,7 +68,7 @@ The spend pause and `assetMaxAmount` apply to every withdrawal. A zero cap means
 
 ## Public input encoding
 
-The caller passes `proof`, a `SpendInputs` struct and `auditorData` to [`Chamber.handleZkp`](https://github.com/mistcash/core/blob/6fd7b8c86d8e52236f79221a9b496665c4ccbc07/contracts/src/Chamber.sol). The Chamber uses [`SpendInputsCodec.encode`](https://github.com/mistcash/core/blob/6fd7b8c86d8e52236f79221a9b496665c4ccbc07/contracts/lib/SpendInputs.sol) to pack the struct and auditor data into 504 bytes (`pi_bytes`).
+The caller passes `proof`, a `SpendInputs` struct and `auditorData` to [`Chamber.handleZkp`](https://github.com/mistcash/core/blob/a34674462e51e2ac5f64df79ce207f5ed8de14a8/contracts/src/Chamber.sol). The Chamber uses [`SpendInputsCodec.encode`](https://github.com/mistcash/core/blob/a34674462e51e2ac5f64df79ce207f5ed8de14a8/contracts/lib/SpendInputs.sol) to pack the struct and auditor data into 504 bytes (`pi_bytes`).
 
 | Byte offset | Encoding |
 | --- | --- |
@@ -94,13 +94,13 @@ The Chamber never consumes the zero identifier. An opted-in withdrawal receiver 
 
 ## On-chain checks
 
-The Chamber passes the proof and the 504 public bytes separately to [`MistSpendVerifier`](https://github.com/mistcash/core/blob/6fd7b8c86d8e52236f79221a9b496665c4ccbc07/contracts/src/verifier/MistSpendVerifier.sol) through `verifySpend(proof, publicInputs)`. Each verifier accepts one [profile](https://github.com/mistcash/core/blob/6fd7b8c86d8e52236f79221a9b496665c4ccbc07/stwo-circuits/crates/mist-air/src/profiles.rs), and the prover must use the same one. `P100` is the only named profile. `configId()` commits to the AIR ID and the PCS config. `profile()` also returns the preprocessed root and the round proof-of-work bits, which the config ID leaves out. The verifier's runtime code hash identifies the whole profile.
+The Chamber passes the proof and the 504 public bytes separately to [`MistSpendVerifier`](https://github.com/mistcash/core/blob/a34674462e51e2ac5f64df79ce207f5ed8de14a8/contracts/src/verifier/MistSpendVerifier.sol) through `verifySpend(proof, publicInputs)`. Each verifier accepts one [profile](https://github.com/mistcash/core/blob/a34674462e51e2ac5f64df79ce207f5ed8de14a8/stwo-circuits/crates/mist-air/src/profiles.rs), and the prover must use the same one. `P100` is the only named profile. `configId()` commits to the AIR ID and the PCS config. `profile()` also returns the preprocessed root and the round proof-of-work bits, which the config ID leaves out. The verifier's runtime code hash identifies the whole profile.
 
 | Profile | FRI queries | Query proof of work | Round proof of work | `security_bits` | Proof bytes | `verifySpend` transaction gas |
 | --- | --- | --- | --- | --- | --- | --- |
-| `P100` | 19 | 24 | 0, 0 | 100 | 83,788–86,092 | 6.74M–6.83M |
+| `P100` | 19 | 24 | 0, 0 | 100 | 82,140–85,068 | 6.69M–6.80M |
 
-`security_bits` is STwo's conjectured estimate for the FRI query stage, `pow_bits + log_blowup_factor × n_queries`. It does not establish that many bits for the whole protocol. Proof sizes and gas refer to the five `P100` fixtures at [core `9926829`](https://github.com/mistcash/core/tree/9926829aeeaef20c6edbd6ba42e405453dbedfbf). On the published STwo deployment, seven `handleZkp` spends used 7,793,609–8,657,375 gas each, with 82,404–86,916 calldata bytes.
+`security_bits` is STwo's conjectured estimate for the FRI query stage, `pow_bits + log_blowup_factor × n_queries`. It does not establish that many bits for the whole protocol. Proof sizes and gas refer to the five `P100` fixtures at [core `a346744`](https://github.com/mistcash/core/tree/a34674462e51e2ac5f64df79ce207f5ed8de14a8). On the published STwo deployment, seven `handleZkp` spends used 7,793,609–8,657,375 gas each, with 82,404–86,916 calldata bytes.
 
 The Rust and Solidity verifiers include all 504 public bytes in the Keccak-256 transcript. Changing `withdrawTo` or `txPayload` invalidates the proof even though neither field enters the balance calculation.
 
@@ -114,7 +114,7 @@ The [STwo SDK source](https://github.com/mistcash/sdk/tree/9b0dda5ca781384be3dc0
 
 ### Choose a spend
 
-`readStarkState` returns `request.registration_required` and the users tree at the same block. Include `...state.request` in both `prover.preview` and `prover.prove`. Keep `users_leaves` even when the sender omits the key. The prover builds the path for a supplied key.
+`readStarkState` returns the Reserve's policy, the users tree and the zkState tree at the same block. The prover reads the policy from the Reserve's zkState leaf. Include `...state.request` in both `prover.preview` and `prover.prove`. Keep `users_leaves` even when the sender omits the key. The prover builds the path for a supplied key.
 
 | Spend | Request fields |
 | --- | --- |
@@ -124,17 +124,17 @@ The [STwo SDK source](https://github.com/mistcash/sdk/tree/9b0dda5ca781384be3dc0
 
 For each public output with a positive amount, supply a non-zero `owner` and a private `blinding` alongside `amount` and `owner_commitment`. The proof checks that `H_ownercm(blinding ‖ owner)` equals the commitment. A dummy output needs only its zero `amount` and `owner_commitment`. The SDK rejects an invalid key or a missing opt-in without switching modes.
 
-Identical notes share a nullifier, so only one can be spent. The CLI rejects a positive output that repeats a note in the supplied history. Another prover or a concurrent payment can still create a duplicate.
+Identical notes share a nullifier, so only one can be spent. Neither the proof nor the CLI rejects a repeated note: use fresh random blindings.
 
 ## Verify a spend locally
 
-Run the CLI checks from the root of [core at `6fd7b8c`](https://github.com/mistcash/core/tree/6fd7b8c86d8e52236f79221a9b496665c4ccbc07) with the [pinned Rust toolchain](https://github.com/mistcash/core/blob/6fd7b8c86d8e52236f79221a9b496665c4ccbc07/stwo-circuits/rust-toolchain.toml).
+Run the CLI checks from the root of [core at `a346744`](https://github.com/mistcash/core/tree/a34674462e51e2ac5f64df79ce207f5ed8de14a8) with the [pinned Rust toolchain](https://github.com/mistcash/core/blob/a34674462e51e2ac5f64df79ce207f5ed8de14a8/stwo-circuits/rust-toolchain.toml).
 
 ```sh
 cd stwo-circuits
 cargo test --locked \
   --release -p mist-cli \
-  --test cli -- spend_prove public_spend_requires an_optional_reserve
+  --test cli -- spend_prove a_public_spend_needs_consent a_key_needs_registration_on
 ```
 
 The CLI checks that disabled registration rejects a registered key. It also checks that a public spend requires consent and a matching owner and blinding for each positive output.

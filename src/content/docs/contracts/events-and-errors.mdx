@@ -5,7 +5,7 @@ sidebar:
   order: 7
 ---
 
-These events and reverts cover Groth16. On STwo, `ReserveRegistered` takes a final `bool registrationRequired`. See [policy changes](/circuits/stark-spends/#policy-changes-and-roots) for `ReserveRegistrationUpdated` and [auditor data](/circuits/stark-spends/#public-input-encoding) for `PublicTransfer` and `PrivateTransfer`.
+These events and reverts cover Groth16. On STwo, the `stateRoot` of `ReserveRegistered` and `ReserveConfigUpdated` is the users root the Reserve's leaf commits to. See [policy changes](/circuits/stark-spends/#policy-changes-and-roots) for its values and [auditor data](/circuits/stark-spends/#public-input-encoding) for `PublicTransfer` and `PrivateTransfer`.
 
 An indexer can rebuild the record from events for notes, deposit decisions, registry changes and governance actions. Reverts use plain strings, except in the generated verifier and inherited OpenZeppelin code, which use custom errors.
 
