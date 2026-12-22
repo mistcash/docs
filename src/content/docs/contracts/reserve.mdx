@@ -5,7 +5,7 @@ sidebar:
   order: 4
 ---
 
-A Reserve holds the assets of the notes in its custody, under one rule set. It moves assets only when its Chamber asks, and it keeps the registered-users tree that decides who can spend there.
+A Reserve holds assets and moves them only when its Chamber asks. This page describes the Groth16 Reserve. On STwo, the Reserve admin controls [registration](/circuits/stark-spends/#reserve-registration) with `setRegistrationRequired(bool)`.
 
 :::caution[Assets sent to a Reserve directly are lost]
 A Reserve takes assets only through `Chamber.deposit`. Assets sent to a Reserve address by a plain transfer are unrecoverable: no function moves them out.

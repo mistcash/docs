@@ -127,7 +127,7 @@ This one function settles every spend, whether a private payment, a withdrawal o
 
 ## Reserve registry
 
-Reserves enter the registry through `registerReserve`, which only the Chamber owner can call.
+Only the Chamber owner can call `registerReserve`. [STwo Reserve registration](/circuits/stark-spends/#reserve-registration) adds a final `bool registrationRequired` to this Groth16 signature.
 
 ```solidity
 function registerReserve(

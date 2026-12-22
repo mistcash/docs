@@ -68,7 +68,7 @@ if ("error" in result) throw new Error(result.error);
 console.log(result.notes, result.change, result.txTree);
 ```
 
-At a Reserve with members, a non-member gets `Reserve is members only: join it first.`.
+At a Reserve with members, the Groth16 client tells a non-member `Reserve is members only: join it first.`. The [STwo request](/circuits/stark-spends/#choose-a-spend) uses the Reserve's registration flag.
 
 ## Tree-aware leaves
 

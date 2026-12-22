@@ -132,6 +132,6 @@ console.log(opened?.owner, opened?.plaintext);
 
 ## Chamber owner
 
-`registerReserve(admin, keyHash, keyInputPoint)` deploys and registers a Reserve, and only the Chamber owner can call it.
+Only the Chamber owner can deploy a Reserve. The Groth16 client calls `registerReserve(admin, keyHash, keyInputPoint)`. The [STwo Chamber](/circuits/stark-spends/#reserve-registration) also takes `registrationRequired`. The Reserve admin can change the flag with `setRegistrationRequired(bool)`.
 
 The SDK does not wrap the guardian's pauses, the verifier and ownership timelocks or `setGuardian`: those are owner and guardian operations, done through a Safe. Their ABIs are in `ABIS.Chamber`, and the client only reads the pause flags.
