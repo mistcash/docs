@@ -64,6 +64,8 @@ MIST pairs a Groth16 proof system on BN254 with Poseidon2 hashing:
 
 The circuit does no elliptic-curve operations, and no MIST protocol key lives on a curve.
 
+[STARK spends](/circuits/stark-spends/) use BLAKE2b and hash children in slot order. A Chamber with Poseidon2 roots cannot use those proofs.
+
 ## Roles
 
 | Role | Powers | Limits |
