@@ -38,7 +38,7 @@ Only the wallet or contract that owns a note can call `Chamber.publicExit`. It c
 ### Open a note
 
 1. Select an unspent note that the Chamber appended after a deposit or a private payment. A pending or rejected deposit follows the reclaim path.
-2. Call `publicExit(reserve, asset, amount, blinding)` on the Chamber proxy from the owning address. The [STwo SDK](https://github.com/mistcash/sdk/blob/93f547b140007fab336e2599e0e1df8a20cb1249/src/stark/index.ts) builds this calldata with `encodePublicExit(note, caller)`. Use the full committed amount in base units.
+2. Call `publicExit(reserve, asset, amount, blinding)` on the Chamber proxy from the owning address. The [STwo SDK](https://github.com/mistcash/sdk/blob/66b17603f876eec95681c1aa9a115eaf6d815aaf/src/stark/index.ts) builds this calldata with `encodePublicExit(note, caller)`. Use the full committed amount in base units.
 3. The Chamber requires a registered Reserve and a positive amount below 2^120. It rebuilds the note from its Chamber ID, the supplied opening and the caller. It checks that the note exists and consumes the same nullifier as an ordinary spend. Either path blocks a replay through the other.
 
 :::caution[Opening a note is public]
@@ -86,6 +86,12 @@ The Chamber passes the proof and the 504 public bytes separately to [`MistSpendV
 The Rust and Solidity verifiers include all 504 public bytes in the Keccak-256 transcript. Changing `withdrawTo` or `txPayload` invalidates the proof even though neither field enters the balance calculation.
 
 The verifier reverts on an invalid proof. After verification the Chamber checks both roots and requires the caller to match `owner` when `authDone` is false. It marks the nullifiers as spent in turn, so it rejects both a replay and two equal nullifiers in one spend.
+
+## Browser integration
+
+The [STwo SDK source](https://github.com/mistcash/sdk/tree/66b17603f876eec95681c1aa9a115eaf6d815aaf) supports `P100` only. A wallet serves `stark-worker.js` and `mist-stark.wasm` from the same SDK build and passes their URLs to `loadStarkProver`. WebGPU also needs `stark-gpu.js` and its `gpuUrl`. The worker checks the WASM digest before compilation.
+
+`readStarkState` compares the verifier's configuration ID and full profile with `P100`. The wallet still needs a trusted deployment address and RPC. A matching profile alone cannot authenticate contract code.
 
 ## Verify a spend locally
 
