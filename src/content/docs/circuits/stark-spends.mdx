@@ -8,7 +8,7 @@ sidebar:
 The [Rust prover](https://github.com/mistcash/core/blob/c4d18e54d4985504a6bf941fa119cda1ecb1412e/stwo-circuits/README.md) uses STwo to generate a Circle STARK for each spend. The Solidity contract `MistSpendVerifier` checks the proof directly on-chain without a trusted setup.
 
 :::note[Integration status]
-The [published STwo deployment](/contracts/deployments/#stwo) predates the registration policy. The policy requires a fresh deployment with matching Chamber, Reserve, verifier and prover builds. Check `configId()` and the full verifier profile even when both builds say `P100`. The [Groth16 deployments](/contracts/deployments/#groth16) and [`@mistcash/sdk` 0.6.0](/sdk/prover-backends/) use Poseidon2 roots and cannot use STwo proofs.
+The [STwo deployment](/contracts/deployments/#stwo) runs this protocol with mock assets, and the [MIST wallet](https://wallet.mist.cash) uses it. Match the prover to the verifier: check `configId()` and the full profile even when both builds say `P100`. The [Groth16 deployments](/contracts/deployments/#groth16) and [`@mistcash/sdk` 0.6.0](/sdk/prover-backends/) use Poseidon2 roots and cannot use STwo proofs.
 :::
 
 ## What changes for a wallet
@@ -109,7 +109,7 @@ The Chamber passes the proof and the 568 public bytes separately to [`MistSpendV
 | --- | --- | --- | --- | --- | --- | --- |
 | `P100` | 19 | 24 | 0, 0 | 100 | 84,812–85,836 | 6.82M–6.84M |
 
-`security_bits` is STwo's conjectured estimate for the FRI query stage, `pow_bits + log_blowup_factor × n_queries`. It does not establish that many bits for the whole protocol. Proof sizes and gas refer to the five `P100` fixtures at [core `c4d18e5`](https://github.com/mistcash/core/tree/c4d18e54d4985504a6bf941fa119cda1ecb1412e). On the published STwo deployment, seven `handleZkp` spends used 7,793,609–8,657,375 gas each, with 82,404–86,916 calldata bytes.
+`security_bits` is STwo's conjectured estimate for the FRI query stage, `pow_bits + log_blowup_factor × n_queries`. It does not establish that many bits for the whole protocol. Proof sizes and gas refer to the five `P100` fixtures at [core `c4d18e5`](https://github.com/mistcash/core/tree/c4d18e54d4985504a6bf941fa119cda1ecb1412e). On the STwo deployment, 24 `handleZkp` spends used 7,823,314–8,615,449 gas each, with 82,788–87,652 calldata bytes.
 
 The Rust and Solidity verifiers include all 568 public bytes in the Keccak-256 transcript. Changing `withdrawTo` or `txPayload` invalidates the proof even though neither field enters the balance calculation.
 
