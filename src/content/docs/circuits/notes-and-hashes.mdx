@@ -64,7 +64,7 @@ The keyword `0x6f776e6572` is the ASCII string "owner" (478745093490). A MIST Ad
 
 ## Poseidon2
 
-Every width uses the same parameters: the BN254 scalar field, 8 full rounds, 56 partial rounds and S-box exponent 5. The round counts are set in `core/circuits/gadgets/gadgets.go` and `core/circuits/lib/hash/poseidon2.go`, and the exponent is gnark-crypto's fixed S-box degree for BN254.
+Every width uses the same parameters: the BN254 scalar field, 8 full rounds, 56 partial rounds and S-box exponent 5. The round counts are set in [`circuits/gadgets/gadgets.go`](https://github.com/mistcash/core/blob/ead766cef94d2821ba7474784864e40dba986d40/circuits/gadgets/gadgets.go) and [`circuits/lib/hash/poseidon2.go`](https://github.com/mistcash/core/blob/ead766cef94d2821ba7474784864e40dba986d40/circuits/lib/hash/poseidon2.go), and the exponent is gnark-crypto's fixed S-box degree for BN254.
 
 Each function feeds an input forward into one element of the final permutation state. Three of them, `H4`, `HM4` and the keystream, share the width-4 permutation and differ only in how the output is read:
 
@@ -78,7 +78,7 @@ Each function feeds an input forward into one element of the final permutation s
 
 Constraint counts are from core's committed constraint snapshot. Each is measured on a small wrapper circuit that also asserts the result equals a public input, so each figure includes that one constraint.
 
-The output read is the only difference between the three width-4 uses, with no extra input, domain tag or round. The [specification](https://github.com/mistcash/mist/blob/main/spec/01_system_overview.md) gives the argument for why that is enough.
+The output read is the only difference between the three width-4 uses, with no extra input, domain tag or round.
 
 `Fold2` reduces a vector to one element by chaining `H2` from the left: `Fold2(v) = H2(... H2(H2(v0, v1), v2) ..., vn)`.
 

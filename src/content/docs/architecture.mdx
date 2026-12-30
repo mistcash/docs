@@ -20,7 +20,7 @@ The [STwo deployment](/circuits/stark-spends/) uses the `P100` verifier and BLAK
 | PrimaryTransactionCircuit | The one circuit. Every spend is a proof of it | `primary.go` |
 | Middleware | A contract that owns notes and adds its own rules before it spends them. The Chamber supports middlewares through ordinary note ownership; none exists yet | Not part of core |
 
-The contracts are in `core/contracts/src` and the circuit is in `core/circuits/src`; [Contracts](/contracts/) and [Circuits](/circuits/) cover each in turn.
+At [core `ead766c`](https://github.com/mistcash/core/tree/ead766cef94d2821ba7474784864e40dba986d40), the contracts are in `contracts/src` and the circuit is in `circuits/src`; [Contracts](/contracts/) and [Circuits](/circuits/) cover each in turn.
 
 ## Separate custody
 
@@ -86,12 +86,9 @@ The circuit does no elliptic-curve operations, and no MIST protocol key lives on
 - Inputs come from one tree. A spend proves both inputs against one transactions root, so it cannot combine notes from different trees; to merge them, the owner first spends one note with a dummy second input, which lands its outputs in the current tree.
 - There is no solvency ledger. The circuit's conservation rule and each Reserve's own balance bound what can leave, and a Reserve's admin must list only plain assets: never rebasing, fee-on-transfer, blocklisting or upgradeable ones.
 
-The [specification](https://github.com/mistcash/mist/tree/main/spec) is the document of record, and its implementation status file tracks each limit.
-
 ## Where the code lives
 
 | Repository | Contents |
 | --- | --- |
-| [mistcash/core](https://github.com/mistcash/core) | The circuit in Go with gnark, and the Solidity contracts built with Foundry |
+| [mistcash/core](https://github.com/mistcash/core) | The STwo circuit and prover in Rust, and the Solidity contracts built with Foundry. The Groth16 circuit and contracts are at [`ead766c`](https://github.com/mistcash/core/tree/ead766cef94d2821ba7474784864e40dba986d40) |
 | [mistcash/sdk](https://github.com/mistcash/sdk) | `@mistcash/sdk`, the TypeScript SDK |
-| [mistcash/mist](https://github.com/mistcash/mist) | The protocol specification |

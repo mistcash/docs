@@ -36,7 +36,7 @@ The keys behind the verifier come from a single-party setup; see [Circuits](/cir
 
 These steps apply to Groth16 verifiers. [STARK spends](/circuits/stark-spends/) use a different Chamber ID and BLAKE2b tree hashes, so the [STwo deployment](/contracts/deployments/#stwo) has its own Chamber.
 
-1. From `core/contracts`, run `../../core-deploy/scripts/build.sh`. It writes `src/ChamberVerifier.sol`, and a new fixture when the keys changed. Review the diff and commit it with the new keys.
+1. Export `src/ChamberVerifier.sol` from the new keys with gnark, and prove a new `testdata/e2e_fixture.json` with them. Review the diff and commit both files together.
 2. Deploy the new verifier.
 3. Until timelocks are enabled, the Chamber owner calls `setVerifier(newVerifier)` and it is live at once. After that, the owner calls `proposeVerifier(newVerifier)` and publishes the code hash from `VerifierUpdateProposed`.
 4. After 7 days the owner calls `executeVerifierUpdate()`, which checks the code hash again.
