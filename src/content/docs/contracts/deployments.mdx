@@ -6,7 +6,6 @@ sidebar:
 ---
 
 import Deployments from "../../../components/Deployments.astro";
-import StarkDeployments from "../../../components/StarkDeployments.astro";
 
 This page lists the contracts deployed on each network. The addresses come from the address book that `script/Deploy.s.sol` writes. `mistcash/core` publishes one book per network.
 
@@ -16,10 +15,10 @@ The cash-like pool is the default Reserve. Anyone can deposit, transfer and with
 
 These deployments verify [STARK spend proofs](/circuits/stark-spends/) with `MistSpendVerifier` and its three modules. Match the prover to the verifier profile and configuration ID below. The [spend circuit](https://github.com/mistcash/core/blob/27b409f4d3666107e3e591ec762bc7653d62bcd8/stwo-circuits/crates/mist-circuit/src/spend.rs) supports the [registration policy](/circuits/stark-spends/#reserve-registration) of each Reserve. The books come from `deployments/stark/<chainId>.json` in `mistcash/core`.
 
-<StarkDeployments />
+<Deployments proofSystem="stark" />
 
 ## Groth16
 
 These deployments verify Groth16 proofs with `ChamberVerifier`. A STwo prover cannot spend their notes.
 
-<Deployments />
+<Deployments proofSystem="groth16" />

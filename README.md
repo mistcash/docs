@@ -31,5 +31,5 @@ npm run dev        # local dev server with HMR
 - `src/content/docs/contracts/` — Chamber, Reserve, registrar, trees/roots, verifier, deployment
 - `src/content/docs/sdk/` — `@mistcash/sdk` install, client, transfers, deposits, prover backends
 - `src/content/docs/guides/` — how-to guides, such as the relay middleware
-- `src/data/` — address books on the Deployments page. `stark-deployments.json` is generated, `deployments.json` holds the Groth16 deployments
+- `src/data/` — address books on the Deployments page. `stark-deployments.json` is generated, `groth16-deployments.json` holds the Groth16 deployments
 - `scripts/copy-rules.mjs` — prose linter enforced by CI
