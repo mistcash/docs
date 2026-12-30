@@ -222,12 +222,18 @@ The middleware is the caller of `handleZkp`, so the spent notes must belong to a
 
 ## The relayer
 
-Quote `relayerFee` before the sender proves: the gas for the call at the current price, in the withdrawn asset, plus your margin. Then simulate `relay` and send it. A simulation catches a bad proof, wrong terms or a spent note before you pay any gas.
+Quote `relayerFee` before the sender proves: the gas for the call at the current price, in the withdrawn asset, plus your margin.
+
+`relayerFee` counts base units of whichever asset the spend withdraws. Before sending, check `inputs.withdrawAsset` and the decoded terms against your quote. Then simulate `relay` and send it. The simulation catches a bad proof, terms that differ from the proof, an unmet minimum or a spent note before you pay any gas.
 
 The terms name the relayer, so it is paid whoever sends the transaction. If the relayer never sends it, the sender can call `relay` from any other account.
 
 ## What a relayed spend reveals
 
-The withdrawal is public: its asset, Reserve, amount and the middleware's address. A private payment that pays its relayer this way reveals the asset and Reserve of the payment too.
+The withdrawal is public: its asset, Reserve, amount and the middleware's address. The terms are public too: the calldata of `relay` and the transfers show the relayer, its fee, the recipient and `minRecipientAmount`.
+
+`recipient` is a public address that receives assets. It is separate from the MIST Address that owns notes, which a private spend keeps secret.
+
+A private payment that pays its relayer this way reveals the asset and Reserve of the payment too.
 
 **Planned:** a separate fee pool pays relayers from its own notes, so a relayed private payment keeps its asset and Reserve private.
