@@ -1,6 +1,6 @@
 ---
 title: Reserve
-description: "Reserve.sol in detail: the admin and its two-step handover, the four permission roles, the users tree with addUser and removeUser, the auditor key, the screener, the asset list and the Chamber-only deposit and withdraw."
+description: "Reserve.sol in detail: the admin and its two-step handover, the four permission roles, the users tree with addUser and removeUser, the auditor key, the screener, the asset list with its minimum and maximum amounts, the fee, and the Chamber-only deposit and withdraw."
 sidebar:
   order: 4
 ---
@@ -15,13 +15,23 @@ A Reserve takes assets only through `Chamber.deposit`. Assets sent to a Reserve 
 
 ```solidity
 function deposit(address from, uint256 amount, address asset)
-  external onlyChamber returns (uint256 received);
+  external onlyChamber returns (uint256 received, uint256 fee);
 
 function withdraw(address to, uint256 amount, address asset)
   external onlyChamber;
+
+function refund(address to, uint256 amount, address asset)
+  external onlyChamber;
+
+function payFee(address asset, uint256 fee) external onlyChamber;
 ```
 
-Both revert with `Reserve: only chamber` for any caller other than the immutable `chamber`. `deposit` pulls `amount` from `from` with `safeTransferFrom` and returns the balance the Reserve actually gained, which must be above 0. `withdraw` sends `amount` with `safeTransfer`. The Chamber calls `withdraw` for a spend's withdrawal and for `reclaimDeposit`.
+All four revert with `Reserve: only chamber` for any caller other than the immutable `chamber`.
+
+- **`deposit`** pulls `amount` from `from` with `safeTransferFrom`. The balance the Reserve actually gained must be above 0 and within the asset's maximum. It returns that gain less the [fee](#fees), and the fee, which stays in the Reserve until `payFee`.
+- **`withdraw`** checks `amount` against the maximum, pays the fee on it and sends the rest to `to`. The Chamber calls it for a spend's withdrawal.
+- **`refund`** sends `amount` in full, with no maximum and no fee. The Chamber calls it for `reclaimDeposit`, with the deposit's fee added back.
+- **`payFee`** pays a deposit's fee once its note is in the transactions tree.
 
 A Reserve keeps no note accounting. Its own balance of each asset caps what it can pay out, and the circuit's conservation rule is what keeps payouts within the notes it custodies.
 
@@ -54,7 +64,7 @@ The four roles gate these functions:
 
 | Role | `bytes32` value | Functions |
 | --- | --- | --- |
-| `ASSETS` | `keccak256("ASSETS")` | `setAssetMinDeposit` |
+| `ASSETS` | `keccak256("ASSETS")` | `setAssetMinDeposit`, `setAssetMaxAmount` |
 | `USERS` | `keccak256("USERS")` | `addUser`, `removeUser`. The registrar checks it on every signer |
 | `METADATA` | `keccak256("METADATA")` | `updateAuditorKey` |
 | `SCREENING` | `keccak256("SCREENING")` | `setScreener` |
@@ -113,15 +123,45 @@ function auditorKey() external view returns (uint256, uint256);
 function setScreener(address screener) external onlyPermission(SCREENING);
 function setAssetMinDeposit(address asset, uint256 minDeposit)
   external onlyPermission(ASSETS);
+function setAssetMaxAmount(address asset, uint256 maxAmount)
+  external onlyPermission(ASSETS);
 ```
 
 - **`setScreener`** sets the Reserve's deposit screener in the Chamber, or clears it with zero. The screener is read when each deposit is decided, so a new screener decides every deposit still waiting.
 - **`setAssetMinDeposit`** lists an asset with a minimum deposit below 2^120, or delists it with zero. Nothing is depositable until an asset is listed. Delisting stops new deposits and leaves existing notes spendable.
+- **`setAssetMaxAmount`** caps each deposit and each withdrawal of an asset, and emits `AssetMaxAmountSet`. Zero, the default, means no maximum. `assetMaxAmount(asset)` reads it.
 
-The minimum applies to the amount the Reserve received. A maximum transaction amount per asset is **Planned**.
+The maximum applies before the fee: to the amount the Reserve received on a deposit, and to the whole withdrawal. Above it, both revert with `Reserve: amount above maximum`. The minimum applies to the deposit's note, which is the received amount less the fee.
 
 :::caution[Assets that must not be listed]
 Withdrawals and reclaims send a fixed amount, so an asset that charges a fee on outgoing transfers, rebases downward, blocklists the Reserve or can be upgraded into either, leaves notes that claim more than the Reserve can pay. Never list such an asset.
 :::
 
 Set the screener before listing the first asset, because deposits made while an asset is listed and no screener is set enter unscreened.
+
+## Fees
+
+```solidity
+function setFee(uint256 feeBps_) external onlyAdmin;
+function setFeeRecipient(address recipient) external onlyAdmin;
+function feeRecipient() public view returns (address);
+function setFeeVault(address feeVault_) external;
+```
+
+A Reserve can charge a fee on each deposit and withdrawal. `feeBps` is the rate in basis points, 0 by default, and the fee is `amount * feeBps / 10000`, rounded down.
+
+- **`setFee`** sets the rate, at most 10,000 (`Reserve: fee above 100%`), and emits `FeeSet`. It applies at once, to every later deposit and withdrawal.
+- **`setFeeRecipient`** names who receives the Reserve's share and emits `FeeRecipientSet`. Zero, the default, means the admin.
+- **`setFeeVault`** names the vault that receives the protocol's share and emits `FeeVaultSet`. Only the Chamber owner can call it (`Reserve: only chamber owner`). While the rate is above 0 and no vault is set, deposits and withdrawals revert with `Reserve: no fee vault`. Approving a queued deposit that holds a fee also needs a vault, even at a rate of 0; reclaiming it does not.
+
+Half of each fee, rounded down, goes to the vault and the rest to the fee recipient.
+
+| Movement | Fee |
+| --- | --- |
+| Deposit | The note holds the received amount less the fee. The fee is paid when the note enters the transactions tree: at once without a screener, and on approval with one |
+| Withdrawal | The spend publishes the whole amount, and the recipient receives it less the fee |
+| Reclaimed deposit | None. The whole received amount goes back |
+
+### FeeVault
+
+`FeeVault` holds the protocol's share. Its owner names one fee withdrawer with `setFeeWithdrawer`, and only that account can call `withdraw(asset, to, amount)` (`FeeVault: only fee withdrawer`). Ownership moves in two steps and cannot be renounced (`FeeVault: cannot renounce`).
