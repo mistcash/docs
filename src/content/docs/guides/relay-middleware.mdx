@@ -69,7 +69,9 @@ interface IMistReceiver is IERC165 {
 
 ## A relay middleware
 
-The sender proves a spend that withdraws to this contract, with `payload(terms)` as its `txPayload`. Anyone can call `relay`. It checks the terms, submits the spend and pays the relayer and the recipient named in them. The spend settles only if the recipient gets at least `minRecipientAmount`.
+The sender proves a spend that withdraws to this contract, with `payload(terms)` as its `txPayload`. Anyone can call `relay`. It checks the terms, submits the spend and pays the relayer and the recipient named in them. The spend settles only if the middleware sends the recipient at least `minRecipientAmount`.
+
+The minimum bounds what the middleware sends. This sample is for assets that transfer the full amount: a Reserve [must not list](/contracts/reserve/#screener-and-asset-list) an asset that charges on transfer.
 
 ```solidity
 // RelayMiddleware.sol
@@ -132,7 +134,8 @@ contract RelayMiddleware is IMistReceiver, ReentrancyGuard {
     if (
       inputs.txPayload != payload(terms) || inputs.withdrawTo != address(this)
         || inputs.withdrawAmount == 0 || terms.relayer == address(0)
-        || terms.recipient == address(0)
+        || terms.recipient == address(0) || terms.relayer == address(this)
+        || terms.recipient == address(this)
     ) revert WrongTerms();
     if (!inputs.authDone) revert AuthNotDone();
 
@@ -173,7 +176,7 @@ contract RelayMiddleware is IMistReceiver, ReentrancyGuard {
 3. **Check the terms before you submit.** Hash them with the chain ID and your own address, so a proof made for one middleware works nowhere else.
 4. **Require `authDone`.** The proof then authorises the spend, not the middleware's address as caller.
 5. **Pay out `received`.** The Reserve deducts its fee before the assets arrive, so `withdrawAmount` can be more than the contract holds.
-6. **Bound what the sender's recipient gets.** The Reserve's fee applies when the spend settles. Bind a minimum in the terms and revert below it.
+6. **Bound what you send the sender's recipient.** The Reserve's fee applies when the spend settles. Bind a minimum in the terms and revert below it.
 7. **Finish in one transaction.** Settle everything the terms promise before `relay` returns, and revert if you cannot.
 
 The terms can bind any action: a swap, a deposit into another protocol or a payment split. Add the fields to `Terms`, act on them in `relay`, and keep the hook unchanged.
@@ -216,7 +219,7 @@ export function relayPayload(chainId: number, middleware: Address, terms: Terms)
 
 Before proving, compare the result with the contract's own `payload(terms)`.
 
-Set `minRecipientAmount` to the least the recipient accepts, in base units of the withdrawn asset. The withdrawal must cover that amount, the relayer's fee and the Reserve's fee. If it falls short when the spend settles, `relay` reverts and the notes stay unspent.
+Set `minRecipientAmount` to the least the middleware may send the recipient, in base units of the withdrawn asset. The withdrawal must cover that amount, the relayer's fee and the Reserve's fee. If it falls short when the spend settles, `relay` reverts and the notes stay unspent.
 
 The middleware is the caller of `handleZkp`, so the spent notes must belong to a MIST Address. A note owned by a wallet can be spent only by that wallet.
 
@@ -233,6 +236,8 @@ The terms name the relayer, so it is paid whoever sends the transaction. If the 
 The withdrawal is public: its asset, Reserve, amount and the middleware's address. The terms are public too: the calldata of `relay` and the transfers show the relayer, its fee, the recipient and `minRecipientAmount`.
 
 `recipient` is a public address that receives assets. It is separate from the MIST Address that owns notes, which a private spend keeps secret.
+
+A relayed [public spend](/circuits/stark-spends/#public-spends) also publishes the sender, the hashes of both spent notes, both output owner commitments, both output amounts and the asset.
 
 A private payment that pays its relayer this way reveals the asset and Reserve of the payment too.
 
