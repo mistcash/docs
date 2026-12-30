@@ -1,5 +1,5 @@
 // Syntax themes for code blocks, drawn from the brand palette only.
-// landing/DESIGN.md allows three hues, so highlighting uses azure for
+// The brand has three hues, so highlighting uses azure for
 // structure, coral for literals and tints of the surface text for the rest.
 // Contrast: every token colour is at least 4.5:1 on its code background.
 
