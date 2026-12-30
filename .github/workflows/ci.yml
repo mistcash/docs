@@ -24,6 +24,7 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm test
+      - run: npm run samples
       - run: npm run copyrules
       - run: npm run build
       # Internal links only (external URLs skipped to avoid flaky runs).

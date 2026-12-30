@@ -17,6 +17,7 @@ npm run dev        # local dev server with HMR
 | --- | --- |
 | `npm run check` | Run Astro and TypeScript checks |
 | `npm run copyrules` | Check prose against MIST copy rules (`scripts/copy-rules.mjs`) |
+| `npm run samples` | Type-check the TypeScript samples against `@mistcash/sdk` (`scripts/check-samples.mjs`) |
 | `npm test` | Test the scripts in `scripts/` |
 | `npm run build` | Build static site to `dist/` |
 | `npm run preview` | Preview built `dist/` locally |
