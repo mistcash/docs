@@ -5,8 +5,9 @@ sidebar:
   order: 4
 ---
 
-import Figure from "../../../components/diagrams/Figure.astro";
 import Cell from "../../../components/diagrams/Cell.astro";
+import Move from "../../../components/diagrams/Move.astro";
+import Moves from "../../../components/diagrams/Moves.astro";
 
 MIST uses three Merkle trees, the transactions, zkState and registered-users trees, and all three share one shape: depth 10, four children per node and a node hash that sorts its children. A membership proof is 30 field elements, three siblings for each level.
 
@@ -23,39 +24,25 @@ Each node costs at most one permutation. Because `HM4(x, 0, 0, 0) == x`, a tree 
 
 In the circuit, each level takes the running value and three siblings `w0 <= w1 <= w2` from the proof, and three conditional swaps place the running value among them before the permutation runs.
 
-<Figure
+<Moves
   label="One Merkle level in the circuit. First, three siblings from the proof in ascending order. Second, three conditional swaps insert the running value among them, in sorted position for an honest prover. Third, the four values hash to the parent node, or pass a lone non-zero child through."
   caption="One level of the fold. The coral cell is the running value, inserted among its siblings. Ten levels of this make one membership proof."
 >
-  <ol class="mist-moves">
-    <li class="mist-move">
-      <p class="mist-label">1 Siblings</p>
-      <div class="mist-move__stage">
-        <Cell state="recorded" />
-        <Cell state="recorded" />
-        <Cell state="recorded" />
-      </div>
-      <p class="mist-move__note">Three siblings from the proof, ascending. A missing child is zero.</p>
-    </li>
-    <li class="mist-move">
-      <p class="mist-label">2 Insert</p>
-      <div class="mist-move__stage">
-        <Cell state="recorded" />
-        <Cell state="followed" />
-        <Cell state="recorded" />
-        <Cell state="recorded" />
-      </div>
-      <p class="mist-move__note">Three swaps, each on a boolean the prover supplies, place the running value.</p>
-    </li>
-    <li class="mist-move">
-      <p class="mist-label">3 Parent</p>
-      <div class="mist-move__stage">
-        <Cell state="recorded" />
-      </div>
-      <p class="mist-move__note">One permutation, read as state 0 plus state 1. The parent is the next level's running value.</p>
-    </li>
-  </ol>
-</Figure>
+  <Move title="1 Siblings" note="Three siblings from the proof, ascending. A missing child is zero.">
+    <Cell state="recorded" />
+    <Cell state="recorded" />
+    <Cell state="recorded" />
+  </Move>
+  <Move title="2 Insert" note="Three swaps, each on a boolean the prover supplies, place the running value.">
+    <Cell state="recorded" />
+    <Cell state="followed" />
+    <Cell state="recorded" />
+    <Cell state="recorded" />
+  </Move>
+  <Move title="3 Parent" note="One permutation, read as state 0 plus state 1. The parent is the next level’s running value.">
+    <Cell state="recorded" />
+  </Move>
+</Moves>
 
 Each swap bit comes from a solver hint that compares the running value with the sibling, so an honest prover inserts it in sorted position. The circuit constrains each bit only to be boolean, yet membership holds only for the sorted order: the Chamber, each Reserve and the native Go tree build every node over sorted children, so any other order hashes to a different parent and the fold misses the root.
 

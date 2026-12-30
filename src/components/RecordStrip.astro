@@ -2,20 +2,15 @@
 // The site's signature motif: the shared record as a run of identical note
 // cells, one of them coral. Ported from landing/src/components/ui/RecordStrip.
 // Decorative only, so it is hidden from assistive tech.
-interface Props {
-  cells?: number;
-  /** Index of the coral cell, or -1 for none. */
-  highlight?: number;
-  /** Cells shown on a phone; the rest are hidden. */
-  mobileCells?: number;
-}
-
-const { cells = 48, highlight = 13, mobileCells = 20 } = Astro.props;
+const CELLS = 48;
+/** Index of the coral cell. */
+const FOLLOWED = 13;
+/** Cells shown on a phone; the rest are hidden. */
+const PHONE_CELLS = 20;
 const pattern = [1, 1, 0, 1, 1, 1, 0, 1, 0, 1, 1, 1, 1, 0, 1, 1, 0, 1, 1, 1, 0, 1, 1, 0];
-const items = Array.from({ length: cells }, (_, i) => ({
-  i,
-  state: i === highlight ? "followed" : pattern[i % pattern.length] === 1 ? "recorded" : "empty",
-  hideOnPhone: i >= mobileCells,
+const items = Array.from({ length: CELLS }, (_, i) => ({
+  state: i === FOLLOWED ? "followed" : pattern[i % pattern.length] === 1 ? "recorded" : "empty",
+  hideOnPhone: i >= PHONE_CELLS,
 }));
 ---
 

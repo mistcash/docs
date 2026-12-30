@@ -4,9 +4,8 @@
 //   recorded  faint fill, strong border
 //   followed  coral fill (the payment being followed; one per figure)
 //   hidden    a solid redaction bar
-//   shared    coral outline
 interface Props {
-  state?: "empty" | "recorded" | "followed" | "hidden" | "shared";
+  state?: "empty" | "recorded" | "followed" | "hidden";
 }
 const { state = "recorded" } = Astro.props;
 ---

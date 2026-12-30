@@ -1,0 +1,14 @@
+---
+// A figure of three moves, read in order: vertical stacks at phone width and a
+// row of three from the sm breakpoint. Each child is a Move.
+import Figure from "./Figure.astro";
+import type { ComponentProps } from "astro/types";
+
+type Props = ComponentProps<typeof Figure>;
+---
+
+<Figure {...Astro.props}>
+  <ol class="mist-moves">
+    <slot />
+  </ol>
+</Figure>

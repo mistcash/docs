@@ -1,0 +1,11 @@
+---
+// A wrapping row of chips: the parts of one region of a diagram.
+interface Props {
+  items: string[];
+}
+const { items } = Astro.props;
+---
+
+<ul class="mist-record__parts">
+  {items.map((item) => <li class="mist-chip">{item}</li>)}
+</ul>

@@ -5,6 +5,8 @@ sidebar:
   order: 1
 ---
 
+import Chip from "../../../components/diagrams/Chip.astro";
+import Chips from "../../../components/diagrams/Chips.astro";
 import Figure from "../../../components/diagrams/Figure.astro";
 import Reserve from "../../../components/diagrams/Reserve.astro";
 import { Steps } from "@astrojs/starlight/components";
@@ -17,20 +19,14 @@ Four contracts carry the protocol. The Chamber keeps the record and verifies spe
 >
   <div class="mist-arch">
     <div class="mist-arch__proof mist-arch__proof--stack">
-      <span class="mist-chip">ChamberVerifier</span>
+      <Chip>ChamberVerifier</Chip>
       <span class="mist-lane" aria-hidden="true"></span>
       <p class="mist-label">verifyProof, on every spend</p>
     </div>
 
     <div class="mist-record">
       <p class="mist-label">Chamber · holds no assets</p>
-      <ul class="mist-record__parts">
-        <li class="mist-chip">Transactions trees</li>
-        <li class="mist-chip">Nullifiers</li>
-        <li class="mist-chip">zkState tree</li>
-        <li class="mist-chip">Pending deposits</li>
-        <li class="mist-chip">Reserve registry</li>
-      </ul>
+      <Chips items={["Transactions trees", "Nullifiers", "zkState tree", "Pending deposits", "Reserve registry"]} />
     </div>
 
     <div class="mist-arch__reserves">
@@ -40,7 +36,7 @@ Four contracts carry the protocol. The Chamber keeps the record and verifies spe
     </div>
 
     <div class="mist-arch__proof mist-arch__proof--stack mist-arch__proof--end">
-      <span class="mist-chip">ManagerSigRegistrar</span>
+      <Chip>ManagerSigRegistrar</Chip>
       <span class="mist-lane" aria-hidden="true"></span>
       <p class="mist-label">addUser, on each Reserve that grants it USERS</p>
     </div>

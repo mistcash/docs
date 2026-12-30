@@ -1,0 +1,26 @@
+---
+// One move of a Moves figure: a title, a drawing and a note. The drawing is
+// the slot (Cell, Chip and lanes), or `chips` when it only names parts.
+import Chips from "./Chips.astro";
+
+interface Props {
+  title: string;
+  note: string;
+  chips?: string[];
+}
+const { title, note, chips } = Astro.props;
+---
+
+<li class="mist-move">
+  <p class="mist-label">{title}</p>
+  {
+    chips ? (
+      <Chips items={chips} />
+    ) : (
+      <div class="mist-move__stage">
+        <slot />
+      </div>
+    )
+  }
+  <p class="mist-move__note">{note}</p>
+</li>

@@ -6,9 +6,8 @@ import Icon from "../Icon.astro";
 interface Props {
   name: string;
   rules: string[];
-  lock?: string;
 }
-const { name, rules, lock = "Holds its own funds" } = Astro.props;
+const { name, rules } = Astro.props;
 ---
 
 <div class="mist-reserve">
@@ -18,6 +17,6 @@ const { name, rules, lock = "Holds its own funds" } = Astro.props;
   </ul>
   <p class="mist-lock">
     <Icon name="lock" size={16} />
-    <span>{lock}</span>
+    <span>Holds its own funds</span>
   </p>
 </div>

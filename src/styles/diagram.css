@@ -1,7 +1,7 @@
 /* MIST.cash docs: the diagram grammar.
  *
  * One diagram language, from landing/DESIGN.md ("The Record"):
- *   note or payment  a square cell (empty, recorded, followed, hidden, shared)
+ *   note or payment  a square cell (empty, recorded, followed, hidden)
  *   reserve          a tall panel, 1px strong border, name, rule chips, lock line
  *   shared record    an azure field holding cells, labelled in uppercase
  *   movement         a 1px lane; a coral square is the payment being followed
@@ -26,9 +26,6 @@
 }
 .mist-cell[data-state="followed"] {
   background: var(--mist-coral);
-  border-color: var(--mist-coral);
-}
-.mist-cell[data-state="shared"] {
   border-color: var(--mist-coral);
 }
 .mist-cell[data-state="hidden"] {
