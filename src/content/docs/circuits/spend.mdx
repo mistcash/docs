@@ -5,8 +5,10 @@ sidebar:
   order: 1
 ---
 
-import Figure from "../../../components/diagrams/Figure.astro";
 import Cell from "../../../components/diagrams/Cell.astro";
+import Chip from "../../../components/diagrams/Chip.astro";
+import Move from "../../../components/diagrams/Move.astro";
+import Moves from "../../../components/diagrams/Moves.astro";
 
 A spend consumes two notes and creates two, with an optional public withdrawal. `PrimaryTransactionCircuit` proves that the move follows the money rules without revealing which notes were spent, who owns the new ones or how the amounts split.
 
@@ -14,40 +16,20 @@ A spend consumes two notes and creates two, with an optional public withdrawal. 
 
 Every spend has the same shape: two input notes, two output notes and one optional withdrawal. A zero-amount dummy fills a slot that has no real note, so a spend with one real input or one real output looks like any other.
 
-<Figure
+<Moves
   label="A spend in three parts. Inputs: two notes from one transactions tree, one of which may be a zero-amount dummy. Proof: one Groth16 proof checks range, conservation, membership, authorisation and the Reserve's state. Outputs: two new note hashes, always appended, and an optional withdrawal to a public address."
   caption="The fixed shape. The coral cell is a new note: only its hash is published. A withdrawal is the only part of a spend that names an amount, an asset, a Reserve and a recipient."
 >
-  <ol class="mist-moves">
-    <li class="mist-move">
-      <p class="mist-label">1 Two inputs</p>
-      <div class="mist-move__stage">
-        <span class="mist-pair"><Cell state="recorded" /><Cell state="empty" /></span>
-      </div>
-      <p class="mist-move__note">Two notes from one transactions tree, or one note and a zero-amount dummy. Each publishes a nullifier.</p>
-    </li>
-    <li class="mist-move">
-      <p class="mist-label">2 One proof</p>
-      <ul class="mist-record__parts">
-        <li class="mist-chip">Range</li>
-        <li class="mist-chip">Conservation</li>
-        <li class="mist-chip">Membership</li>
-        <li class="mist-chip">Authorisation</li>
-        <li class="mist-chip">Reserve state</li>
-      </ul>
-      <p class="mist-move__note">One Groth16 proof binds 14 public inputs.</p>
-    </li>
-    <li class="mist-move">
-      <p class="mist-label">3 Two outputs</p>
-      <div class="mist-move__stage">
-        <span class="mist-pair"><Cell state="followed" /><Cell state="recorded" /></span>
-        <span class="mist-lane" aria-hidden="true"></span>
-        <span class="mist-chip">Withdrawal</span>
-      </div>
-      <p class="mist-move__note">Two new note hashes, always appended, plus an optional payout to a public address.</p>
-    </li>
-  </ol>
-</Figure>
+  <Move title="1 Two inputs" note="Two notes from one transactions tree, or one note and a zero-amount dummy. Each publishes a nullifier.">
+    <span class="mist-pair"><Cell state="recorded" /><Cell state="empty" /></span>
+  </Move>
+  <Move title="2 One proof" note="One Groth16 proof binds 14 public inputs." chips={["Range", "Conservation", "Membership", "Authorisation", "Reserve state"]} />
+  <Move title="3 Two outputs" note="Two new note hashes, always appended, plus an optional payout to a public address.">
+    <span class="mist-pair"><Cell state="followed" /><Cell state="recorded" /></span>
+    <span class="mist-lane" aria-hidden="true"></span>
+    <Chip>Withdrawal</Chip>
+  </Move>
+</Moves>
 
 The circuit's private inputs, as declared in `core/circuits/src/primary.go`:
 

@@ -4,6 +4,7 @@
 // own rules. The example Reserves are the spec's example deployment.
 import Figure from "./Figure.astro";
 import Cell from "./Cell.astro";
+import Chips from "./Chips.astro";
 import Reserve from "./Reserve.astro";
 
 const record = [
@@ -29,12 +30,7 @@ const record = [
       <div class="mist-cells">
         {record.map((state) => <Cell state={state} />)}
       </div>
-      <ul class="mist-record__parts">
-        <li class="mist-chip">Transactions tree</li>
-        <li class="mist-chip">Nullifiers</li>
-        <li class="mist-chip">zkState tree</li>
-        <li class="mist-chip">ChamberVerifier</li>
-      </ul>
+      <Chips items={["Transactions tree", "Nullifiers", "zkState tree", "ChamberVerifier"]} />
     </div>
 
     <div class="mist-arch__reserves">

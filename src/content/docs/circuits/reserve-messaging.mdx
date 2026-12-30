@@ -5,8 +5,9 @@ sidebar:
   order: 5
 ---
 
-import Figure from "../../../components/diagrams/Figure.astro";
 import Cell from "../../../components/diagrams/Cell.astro";
+import Move from "../../../components/diagrams/Move.astro";
+import Moves from "../../../components/diagrams/Moves.astro";
 
 On Groth16, a Reserve with members requires every sender to prove membership. The circuit encrypts spend details for the key holder. On STwo, the Reserve admin sets the [registration policy](/circuits/stark-spends/#reserve-registration).
 
@@ -69,42 +70,25 @@ Blocks advance the counter by 3, and messaging starts the stream at `s = 0`. `st
 - **The keystream** is the rest of the stream in order: the last two elements of block 0, then three per block.
 - **Encryption** is `c_i = m_i + κ_i mod r`. Decryption subtracts the same keystream.
 
-<Figure
+<Moves
   label="Reserve messaging in three steps. Key: the member's key exchange and a key index give a fresh key, never published. Stream: two permutation blocks emit the identifier and five keystream elements. Published: six elements in calldata, the identifier followed by five ciphertexts, whose fold is the public input auditor_commitments."
   caption="Two blocks cover the identifier and five ciphertexts. The coral cell is the identifier, the one element the key holder searches for. Everything published is calldata."
 >
-  <ol class="mist-moves">
-    <li class="mist-move">
-      <p class="mist-label">1 Key</p>
-      <div class="mist-move__stage">
-        <Cell state="hidden" />
-        <span class="mist-lane" aria-hidden="true"></span>
-        <Cell state="hidden" />
-      </div>
-      <p class="mist-move__note">The key exchange and a key index give the key. Neither is published.</p>
-    </li>
-    <li class="mist-move">
-      <p class="mist-label">2 Stream</p>
-      <ul class="mist-record__parts">
-        <li class="mist-chip">Block 0</li>
-        <li class="mist-chip">Block 1</li>
-      </ul>
-      <p class="mist-move__note">Block 0 emits the identifier and two keystream elements. Block 1 emits three more.</p>
-    </li>
-    <li class="mist-move">
-      <p class="mist-label">3 Six published</p>
-      <div class="mist-move__stage">
-        <Cell state="followed" />
-        <Cell state="recorded" />
-        <Cell state="recorded" />
-        <Cell state="recorded" />
-        <Cell state="recorded" />
-        <Cell state="recorded" />
-      </div>
-      <p class="mist-move__note">The identifier, then five ciphertexts. Their fold is auditor_commitments.</p>
-    </li>
-  </ol>
-</Figure>
+  <Move title="1 Key" note="The key exchange and a key index give the key. Neither is published.">
+    <Cell state="hidden" />
+    <span class="mist-lane" aria-hidden="true"></span>
+    <Cell state="hidden" />
+  </Move>
+  <Move title="2 Stream" note="Block 0 emits the identifier and two keystream elements. Block 1 emits three more." chips={["Block 0", "Block 1"]} />
+  <Move title="3 Six published" note="The identifier, then five ciphertexts. Their fold is auditor_commitments.">
+    <Cell state="followed" />
+    <Cell state="recorded" />
+    <Cell state="recorded" />
+    <Cell state="recorded" />
+    <Cell state="recorded" />
+    <Cell state="recorded" />
+  </Move>
+</Moves>
 
 ## The six commitments
 
