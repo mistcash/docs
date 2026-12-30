@@ -11,6 +11,7 @@
     "astro": "astro",
     "check": "astro check",
     "copyrules": "node scripts/copy-rules.mjs",
+    "samples": "node scripts/check-samples.mjs",
     "linkcheck": "linkinator dist --recurse --silent --skip \"^https?://(?!localhost|127\\.0\\.0\\.1)\"",
     "deployments": "node scripts/sync-deployments.mjs",
     "deployments:check": "node scripts/sync-deployments.mjs --check",
@@ -26,7 +27,10 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
+    "@mistcash/sdk": "0.6.0",
+    "@types/node": "^22.20.8",
     "linkinator": "^6.3.0",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "viem": "^2.58.16"
   }
 }
