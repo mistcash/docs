@@ -1,13 +1,12 @@
 /* MIST.cash docs: design tokens.
  *
- * Mirrors landing/DESIGN.md and landing/src/app/globals.css. Three colours
- * carry the brand (midnight, azure, coral) and every neutral is a tint of
- * them, so nothing here introduces a fourth hue. Starlight's variables are
- * mapped onto these tokens at the bottom, which is what restyles the
- * stock components.
+ * The values match the MIST website. Three colours carry the brand
+ * (midnight, azure, coral) and every neutral is a tint of them, so nothing
+ * here introduces a fourth hue. Starlight's variables are mapped onto these
+ * tokens at the bottom, which is what restyles the stock components.
  *
- * Dark mode is the landing's midnight surface. Light mode is its fog reading
- * surface. The header is midnight in both, as it is on the landing.
+ * Dark mode is the midnight surface. Light mode is the fog reading surface.
+ * The header is midnight in both.
  */
 
 @font-face {
@@ -32,7 +31,7 @@
   --mist-azure: #0046de;
   --mist-coral: #fe8192;
 
-  /* Neutrals and tints, from landing globals.css */
+  /* Neutrals and tints */
   --mist-fog: #eef2ff;
   --mist-paper: #f7f9ff;
   --mist-deep: #060f2a;
@@ -48,7 +47,7 @@
 
   --mist-ease: cubic-bezier(0.16, 1, 0.3, 1);
 
-  /* Type scale, landing --t-* (fluid between 390px and 1440px) */
+  /* Type scale, fluid between 390px and 1440px */
   --mist-t-h1: clamp(2.25rem, 1.6rem + 2.4vw, 3.375rem);
   --mist-t-h2: clamp(1.625rem, 1.35rem + 1.1vw, 2.25rem);
   --mist-t-h3: clamp(1.25rem, 1.15rem + 0.45vw, 1.5rem);

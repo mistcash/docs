@@ -1,4 +1,4 @@
-/* MIST.cash docs: Starlight restyled to the landing design (landing/DESIGN.md).
+/* MIST.cash docs: Starlight restyled to the design of the MIST website.
  *
  * Swiss and editorial: flat fields, 1px rules, square corners (2px on
  * controls), no shadow, no glow, no gradient text. Josefin Sans sets headings,
@@ -182,7 +182,7 @@ starlight-theme-select select {
   }
 }
 
-/* Group headings are column labels, as in the landing footer. */
+/* Group headings are column labels. */
 .sidebar-content .large {
   font-family: var(--mist-font-text);
   font-size: var(--mist-t-label);

@@ -1,6 +1,6 @@
 /* MIST.cash docs: the diagram grammar.
  *
- * One diagram language, from landing/DESIGN.md ("The Record"):
+ * One diagram language:
  *   note or payment  a square cell (empty, recorded, followed, hidden)
  *   reserve          a tall panel, 1px strong border, name, rule chips, lock line
  *   shared record    an azure field holding cells, labelled in uppercase
