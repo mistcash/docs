@@ -68,6 +68,8 @@ Every withdrawal requires a spend proof. The proof binds the gross amount and `w
 
 The spend pause and `assetMaxAmount` apply to every withdrawal. A zero cap means uncapped. An inflow pause or delisting leaves withdrawals available. The Reserve deducts `floor(amount × feeBps / 10000)` at settlement. A positive rate requires a fee vault. The admin can raise the rate to 100%, leaving the recipient zero. A failed payout rolls back the nullifiers and transfers.
 
+A contract that receives a withdrawal can implement `IMistReceiver`. The Chamber then calls its `mistInput` hook in the same transaction and reverts the spend unless the hook accepts it. Routers, relayers and other middleware use the hook to make sure a spend settles only through their own code. See [Relay middleware](/guides/relay-middleware/).
+
 ## Public input encoding
 
 The caller passes `proof`, a `SpendInputs` struct and `auditorData` to [`Chamber.handleZkp`](https://github.com/mistcash/core/blob/27b409f4d3666107e3e591ec762bc7653d62bcd8/contracts/src/Chamber.sol). The Chamber uses [`SpendInputsCodec.encode`](https://github.com/mistcash/core/blob/27b409f4d3666107e3e591ec762bc7653d62bcd8/contracts/lib/SpendInputs.sol) to pack the struct and auditor data into 568 bytes (`pi_bytes`).

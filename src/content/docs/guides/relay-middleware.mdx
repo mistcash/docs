@@ -1,279 +1,217 @@
 ---
 title: Relay middleware
-description: "Pay a relayer out of the withdrawal it relays: the spend binds its fee terms as txPayload, and a middleware contract swaps part of the withdrawal for gas and pays out."
+description: "Build a relayer, router or other middleware on MIST: bind the spend to your contract, and use the withdrawal hook to accept it only when your own code runs."
 sidebar:
   order: 1
 ---
 
-A relayer submits MIST spends on a sender's behalf, so the sender's address never signs them, and pays their gas. A relay middleware pays the relayer back out of the withdrawal itself: the sender binds the terms into the proof through the `tx_payload` public input, and a contract enforces them on chain, so no one, the relayer included, can change them after proving.
+A relayer submits a spend for its sender and pays the gas, so the sender's address never appears as the caller. A middleware contract pays the relayer back out of the spend's own withdrawal.
 
-The middleware is an application contract and is not part of core, and core pays no relayer.
+Two things tie the spend to the middleware:
 
-## How it works
+- **The proof.** It binds `withdrawTo`, the middleware's address, and `txPayload`, a hash of the terms. Nobody can change either after proving.
+- **The hook.** The Chamber calls `mistInput` on the middleware as part of the spend. If the hook reverts, the whole spend reverts and the notes stay unspent.
 
-The spend is a regular MIST withdrawal whose recipient is the middleware contract. The sender encodes three terms into `txPayload`:
+Every router, relayer and other middleware that receives withdrawals should implement the hook. The spend then settles only when the middleware's own code runs.
+
+The hook requires the [STwo deployment](/contracts/deployments/#stwo). The Groth16 Chamber does not call the contracts it pays.
+
+## The hook
+
+A contract opts in by implementing `IMistReceiver` and reporting it through ERC-165. When a spend withdraws to it, the Chamber:
+
+1. Verifies the proof, checks the roots, marks the nullifiers and appends the two new notes.
+2. Pays the withdrawal from the Reserve to the contract.
+3. Calls `mistInput` in the same transaction, whoever submitted the spend.
+4. Reverts the whole spend unless the hook returns its own selector.
+
+A contract that does not opt in, and any address without code, is paid without a call.
 
 ```solidity
-txPayload = uint256(keccak256(abi.encode(swapToFeeAmount, relayerFee, finalRecipient))) >> 8;
+// IMistReceiver.sol
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+import { IERC165 } from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
+
+struct SpendInputs {
+  uint256 nullifier1;
+  uint256 nullifier2;
+  uint256 newNote1;
+  uint256 newNote2;
+  uint256 transactionsRoot;
+  uint256 stateRoot;
+  uint128 withdrawAmount;
+  address withdrawAsset;
+  address withdrawReserve;
+  address withdrawTo;
+  uint256 txPayload;
+  uint256 owner;
+  bool authDone;
+}
+
+interface IMistReceiver is IERC165 {
+  function mistInput(
+    address submitter,
+    SpendInputs calldata inputs,
+    bytes calldata auditorData,
+    uint256 received
+  ) external returns (bytes4);
+}
 ```
 
-- `swapToFeeAmount`: how much of the withdrawn asset to swap to native gas.
-- `relayerFee`: how much native gas the relayer gets.
-- `finalRecipient`: who gets everything else.
+| Argument | Meaning |
+| --- | --- |
+| `submitter` | The caller of `Chamber.handleZkp` |
+| `inputs` | The spend's [public inputs](/circuits/stark-spends/#public-input-encoding), as verified |
+| `auditorData` | The spend's auditor data, as submitted |
+| `received` | What arrived in the contract: the withdrawal less the Reserve's fee |
 
-The shift keeps the hash below the BN254 field order, as every public input must be (see [Public inputs](/circuits/public-inputs/)), and the contract receives the terms as call arguments and checks them with one hash.
+## A relay middleware
 
-The middleware wraps the whole MIST transaction: its calldata holds the proof, whose withdrawal names the middleware as `withdraw_to`. In one transaction it:
-
-1. Checks `txPayload` against the terms, that the spend withdraws its asset to the middleware, and that `swapToFeeAmount` does not exceed the withdrawal.
-2. Calls `Chamber.handleZkp` and receives the withdrawn asset.
-3. Swaps `swapToFeeAmount` of it for native gas.
-4. Sends `relayerFee` to the relayer: `msg.sender`, so any relayer can carry the proof.
-5. Sends the remainder to `finalRecipient`: the gas the relayer did not take, and the asset that was not swapped.
-
-If the swap returns less than `relayerFee`, the transaction reverts, so the relayer is never underpaid.
-
-The middleware handles withdrawals and public fee payments. A private send pays the recipient with a note and withdraws nothing, so it pays its relay with a separate fee withdrawal through the middleware.
-
-The middleware is the caller of `handleZkp`, so the spend must carry `auth_done = 1` and its notes must belong to a MIST Address. A spend with `auth_done = 0` requires the caller to be the notes' owner, which the middleware is not.
-
-## The contract
-
-This version swaps on a Uniswap v4 pool of native gas (`currency0`) and the withdrawn asset (`currency1`), and pays the fee in native gas. The full source follows, and is published as [`RelayRouter.sol`](https://github.com/shramee/agentic-markets/blob/5a5ecbc7bef7c03fccb018824e21b538f573e681/contracts/src/RelayRouter.sol), with a [design note](https://github.com/shramee/agentic-markets/blob/5a5ecbc7bef7c03fccb018824e21b538f573e681/docs/relay-middleware.md).
+The sender proves a spend that withdraws to this contract, with `payload(terms)` as its `txPayload`. Anyone can call `relay`. It checks the terms, submits the spend and pays the relayer and the recipient named in them.
 
 ```solidity
+// RelayMiddleware.sol
 // SPDX-License-Identifier: MIT
-pragma solidity ^0.8.26;
+pragma solidity ^0.8.20;
 
-import {IPoolManager} from "v4-core/src/interfaces/IPoolManager.sol";
-import {IUnlockCallback} from "v4-core/src/interfaces/callback/IUnlockCallback.sol";
-import {IHooks} from "v4-core/src/interfaces/IHooks.sol";
-import {PoolKey} from "v4-core/src/types/PoolKey.sol";
-import {SwapParams} from "v4-core/src/types/PoolOperation.sol";
-import {BalanceDelta} from "v4-core/src/types/BalanceDelta.sol";
-import {Currency} from "v4-core/src/types/Currency.sol";
-import {TickMath} from "v4-core/src/libraries/TickMath.sol";
+import { IERC20 } from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import { SafeERC20 } from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
+import { ReentrancyGuard } from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+import { IERC165 } from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
+import { IMistReceiver, SpendInputs } from "./IMistReceiver.sol";
 
 interface IChamber {
   function handleZkp(
-    uint256[8] calldata proof,
-    uint256[14] calldata input,
-    uint256[] calldata auditorCommitments
+    bytes calldata proof,
+    SpendInputs calldata inputs,
+    bytes calldata auditorData
   ) external;
 }
 
-interface IERC20Min {
-  function transfer(address, uint256) external returns (bool);
-}
+/// @notice Submits a spend and pays its relayer out of the withdrawal.
+contract RelayMiddleware is IMistReceiver, ReentrancyGuard {
+  using SafeERC20 for IERC20;
 
-/// @title RelayRouter
-/// @notice A MIST middleware that pays a relayer out of the withdrawal it
-/// relays. The sender proves a spend that withdraws to this contract and
-/// binds its terms as `txPayload`:
-///
-///   txPayload = keccak256(abi.encode(swapToFeeAmount, relayerFee, finalRecipient)) >> 8
-///
-/// `relay` checks the payload against the terms it is given, submits the
-/// spend to the Chamber, swaps `swapToFeeAmount` of the withdrawn token for
-/// native gas on a Uniswap v4 pool, pays `relayerFee` of it to the caller, and
-/// sends the rest of both to `finalRecipient`.
-contract RelayRouter is IUnlockCallback {
+  struct Terms {
+    address relayer;
+    uint256 relayerFee;
+    address recipient;
+  }
+
+  error NotChamber();
+  error NotSubmittedHere();
+  error WrongTerms();
+  error FeeNotCovered();
+
   IChamber public immutable chamber;
-  IPoolManager public immutable poolManager;
-  /// @notice The token spends withdraw: currency1 of the pool, against native currency0.
-  address public immutable token;
-  uint24 public immutable poolFee;
-  int24 public immutable tickSpacing;
 
-  event Relayed(
-    address indexed finalRecipient,
-    address indexed relayer,
-    uint256 withdrawn,
-    uint256 swapped,
-    uint256 nativeOut,
-    uint256 relayerFee
-  );
+  /// @dev What the hook reported for the spend `relay` is submitting.
+  uint256 private received;
 
-  error WrongPayload();
-  error WrongWithdrawal();
-  error FeeNotCovered(uint256 nativeOut, uint256 relayerFee);
-  error NativeTransferFailed(address to);
-  error OnlyPoolManager();
-
-  constructor(
-    IChamber chamber_,
-    IPoolManager poolManager_,
-    address token_,
-    uint24 poolFee_,
-    int24 tickSpacing_
-  ) {
+  constructor(IChamber chamber_) {
     chamber = chamber_;
-    poolManager = poolManager_;
-    token = token_;
-    poolFee = poolFee_;
-    tickSpacing = tickSpacing_;
   }
 
-  /// @notice The `txPayload` a spend proves for these terms: 248 bits, so it
-  /// is a BN254 field element.
-  function payload(uint256 swapToFeeAmount, uint256 relayerFee, address finalRecipient)
-    public
-    pure
-    returns (uint256)
-  {
-    return uint256(keccak256(abi.encode(swapToFeeAmount, relayerFee, finalRecipient))) >> 8;
+  /// @notice The `txPayload` a spend proves for these terms.
+  function payload(Terms calldata terms) public view returns (uint256) {
+    return uint256(keccak256(abi.encode(block.chainid, address(this), terms)));
   }
 
-  /// @notice The native / token pool the swaps go through.
-  function poolKey() public view returns (PoolKey memory) {
-    return PoolKey({
-      currency0: Currency.wrap(address(0)),
-      currency1: Currency.wrap(token),
-      fee: poolFee,
-      tickSpacing: tickSpacing,
-      hooks: IHooks(address(0))
-    });
-  }
-
-  /// @notice Submit a spend that withdraws to this contract under the terms
-  /// its proof binds, and pay out. The caller is the relayer.
+  /// @notice Submit a spend under the terms its proof binds, and pay out.
   function relay(
-    uint256[8] calldata proof,
-    uint256[14] calldata input,
-    uint256[] calldata auditorCommitments,
-    uint256 swapToFeeAmount,
-    uint256 relayerFee,
-    address finalRecipient
-  ) external {
-    if (input[10] != payload(swapToFeeAmount, relayerFee, finalRecipient)) revert WrongPayload();
-    uint256 withdrawn = input[6];
+    bytes calldata proof,
+    SpendInputs calldata inputs,
+    bytes calldata auditorData,
+    Terms calldata terms
+  ) external nonReentrant {
     if (
-      address(uint160(input[9])) != address(this) || address(uint160(input[7])) != token
-        || swapToFeeAmount > withdrawn || finalRecipient == address(0)
-    ) revert WrongWithdrawal();
+      inputs.txPayload != payload(terms) || inputs.withdrawTo != address(this)
+        || inputs.withdrawAmount == 0 || terms.relayer == address(0)
+        || terms.recipient == address(0)
+    ) revert WrongTerms();
 
-    chamber.handleZkp(proof, input, auditorCommitments);
+    chamber.handleZkp(proof, inputs, auditorData);
 
-    (uint256 swapped, uint256 nativeOut) = swapToFeeAmount == 0
-      ? (0, 0)
-      : abi.decode(poolManager.unlock(abi.encode(swapToFeeAmount)), (uint256, uint256));
-    if (nativeOut < relayerFee) revert FeeNotCovered(nativeOut, relayerFee);
-
-    _sendNative(msg.sender, relayerFee);
-    _sendNative(finalRecipient, nativeOut - relayerFee);
-    if (withdrawn > swapped) IERC20Min(token).transfer(finalRecipient, withdrawn - swapped);
-    emit Relayed(finalRecipient, msg.sender, withdrawn, swapped, nativeOut, relayerFee);
+    uint256 amount = received;
+    delete received;
+    if (amount < terms.relayerFee) revert FeeNotCovered();
+    IERC20 asset = IERC20(inputs.withdrawAsset);
+    asset.safeTransfer(terms.relayer, terms.relayerFee);
+    asset.safeTransfer(terms.recipient, amount - terms.relayerFee);
   }
 
-  /// @dev Sell exactly `amountIn` token for native. Returns what the pool
-  /// took (less than `amountIn` only if the pool ran out of native) and gave.
-  function unlockCallback(bytes calldata data) external returns (bytes memory) {
-    if (msg.sender != address(poolManager)) revert OnlyPoolManager();
-    uint256 amountIn = abi.decode(data, (uint256));
-    BalanceDelta delta = poolManager.swap(
-      poolKey(),
-      SwapParams({
-        zeroForOne: false,
-        amountSpecified: -int256(amountIn),
-        sqrtPriceLimitX96: TickMath.MAX_SQRT_PRICE - 1
-      }),
-      ""
-    );
-    // The pool owes native (amount0 > 0) and is owed token (amount1 < 0).
-    uint256 nativeOut = uint256(int256(delta.amount0()));
-    uint256 owed = uint256(-int256(delta.amount1()));
-    poolManager.sync(Currency.wrap(token));
-    IERC20Min(token).transfer(address(poolManager), owed);
-    poolManager.settle();
-    poolManager.take(Currency.wrap(address(0)), address(this), nativeOut);
-    return abi.encode(owed, nativeOut);
+  /// @notice The Chamber calls this after it pays a withdrawal here.
+  /// Reverting undoes the whole spend.
+  function mistInput(address submitter, SpendInputs calldata, bytes calldata, uint256 amount)
+    external
+    returns (bytes4)
+  {
+    if (msg.sender != address(chamber)) revert NotChamber();
+    if (submitter != address(this)) revert NotSubmittedHere();
+    received = amount;
+    return IMistReceiver.mistInput.selector;
   }
 
-  function _sendNative(address to, uint256 amount) private {
-    if (amount == 0) return;
-    (bool ok,) = to.call{value: amount}("");
-    if (!ok) revert NativeTransferFailed(to);
-  }
-
-  /// @notice Native comes in only from the pool manager's `take`.
-  receive() external payable {
-    if (msg.sender != address(poolManager)) revert OnlyPoolManager();
+  function supportsInterface(bytes4 id) external pure returns (bool) {
+    return id == type(IMistReceiver).interfaceId || id == type(IERC165).interfaceId;
   }
 }
 ```
+
+### Rules for any middleware
+
+1. **Accept calls only from the Chamber.** Compare `msg.sender` with the Chamber's address.
+2. **Accept only spends you submitted.** `submitter` is the middleware itself when the spend came through `relay`. Any other submitter reverts, so the withdrawal always reaches the code that pays it out.
+3. **Check the terms before you submit.** Hash them with the chain ID and your own address, so a proof made for one middleware works nowhere else.
+4. **Pay out `received`.** The Reserve deducts its fee before the assets arrive, so `withdrawAmount` can be more than the contract holds.
+5. **Finish in one transaction.** Settle everything the terms promise before `relay` returns, and revert if you cannot.
+
+The terms can bind any action: a swap, a deposit into another protocol or a payment split. Add the fields to `Terms`, act on them in `relay`, and keep the hook unchanged.
 
 ## The sender
 
-To relay a withdrawal, compute the payload with the same encoding and pass it to `spend` with the middleware as `withdrawTo`. The withdrawal is the amount for the recipient plus `swapToFeeAmount`; see [Private transfers and withdrawals](/sdk/transfers/) for `spend`.
+Compute the payload with the same encoding, then prove the spend with it. In the [STwo SDK](/circuits/stark-spends/#browser-integration) request, set `withdraw_to` to the middleware, `tx_payload` to the payload and `auth_done` to `true`.
 
 ```ts
-import { encodeAbiParameters, keccak256 } from "viem";
-import type { MistClient, Hex } from "@mistcash/sdk";
+import { encodeAbiParameters, keccak256, type Address, type Hex } from "viem";
 
-declare const client: MistClient;
-declare const id: string;
-declare const amount: bigint; // for the recipient
-declare const swapToFeeAmount: bigint;
-declare const relayerFee: bigint;
-declare const finalRecipient: Hex;
-declare const middleware: Hex; // addressOf(middleware) returns this address
+export type Terms = { relayer: Address; relayerFee: bigint; recipient: Address };
 
-const payload =
-  BigInt(keccak256(encodeAbiParameters(
-    [{ type: "uint256" }, { type: "uint256" }, { type: "address" }],
-    [swapToFeeAmount, relayerFee, finalRecipient],
-  ))) >> 8n;
-
-await client.spend({
-  id,
-  amount: 0n,
-  withdraw: amount + swapToFeeAmount,
-  withdrawTo: middleware,
-  txPayload: payload,
-});
+export function relayPayload(chainId: number, middleware: Address, terms: Terms): Hex {
+  return keccak256(
+    encodeAbiParameters(
+      [
+        { type: "uint256" },
+        { type: "address" },
+        {
+          type: "tuple",
+          components: [
+            { name: "relayer", type: "address" },
+            { name: "relayerFee", type: "uint256" },
+            { name: "recipient", type: "address" },
+          ],
+        },
+      ],
+      [BigInt(chainId), middleware, terms],
+    ),
+  );
+}
 ```
 
-The client's `sendTransaction` adapter (see [Client](/sdk/client/#sendtransaction)) receives the `handleZkp` calldata. Instead of sending it to the Chamber, the adapter hands the calldata to the relayer with the terms and returns the receipt of the relayer's transaction, from which `spend` reads `NoteAppended` to record the change note.
+Before proving, compare the result with the contract's own `payload(terms)`. The withdrawal must cover the recipient's amount, the relayer's fee and the Reserve's fee.
+
+The middleware is the caller of `handleZkp`, so the spent notes must belong to a MIST Address. A note owned by a wallet can be spent only by that wallet.
 
 ## The relayer
 
-The relayer quotes the terms before the sender proves:
+Quote `relayerFee` before the sender proves: the gas for the call at the current price, in the withdrawn asset, plus your margin. Then simulate `relay` and send it. A simulation catches a bad proof, wrong terms or a spent note before you pay any gas.
 
-- `relayerFee`: its gas limit for the call times the gas price, plus its cut, in native gas.
-- `swapToFeeAmount`: what the pool asks for `relayerFee`, plus any gas the recipient wants, plus slippage. A Uniswap v4 `V4Quoter.quoteExactOutputSingle` gives the price.
+The terms name the relayer, so it is paid whoever sends the transaction. If the relayer never sends it, the sender can call `relay` from any other account.
 
-To submit, it decodes the `handleZkp` arguments and calls the middleware with them and the terms:
+## What a relayed spend reveals
 
-```ts
-import { decodeFunctionData, type Abi, type Hex, type WalletClient } from "viem";
+The withdrawal is public: its asset, Reserve, amount and the middleware's address. A private payment that pays its relayer this way reveals the asset and Reserve of the payment too.
 
-declare const wallet: WalletClient;
-declare const chamberAbi: Abi;
-declare const middlewareAbi: Abi;
-declare const middleware: Hex;
-declare const data: Hex; // the handleZkp calldata from sendTransaction
-declare const swapToFeeAmount: bigint;
-declare const relayerFee: bigint;
-declare const finalRecipient: Hex;
-declare const gasLimit: bigint;
-
-const { args } = decodeFunctionData({ abi: chamberAbi, data });
-const [proof, input, commitments] = args as readonly [readonly bigint[], readonly bigint[], readonly bigint[]];
-await wallet.writeContract({
-  address: middleware,
-  abi: middlewareAbi,
-  functionName: "relay",
-  args: [proof, input, commitments, swapToFeeAmount, relayerFee, finalRecipient],
-  gas: gasLimit,
-  account: wallet.account!,
-  chain: wallet.chain,
-});
-```
-
-A relayer that simulates the call first pays nothing when a proof or the terms are wrong.
-
-## Notes
-
-- The proof binds the terms, not the relayer, so anyone who submits the call is paid `relayerFee`. To pay one relayer only, add it to the encoded terms.
-- The swap sells exactly `swapToFeeAmount` with no price limit beyond the fee check. If the price moves, the recipient gets less native gas, never less than zero, and the relayer still gets `relayerFee` or the call reverts.
-- On Hedera, native value counts in tinybars (8 decimals) inside the EVM, while JSON-RPC counts weibars (18), so quote `relayerFee` in tinybars. Sending native value to an address that has no Hedera account creates one, which costs extra gas.
+**Planned:** a separate fee pool pays relayers from its own notes, so a relayed private payment keeps its asset and Reserve private.
