@@ -43,7 +43,7 @@ nullifier       = H4(custody, H2(blinding + 1, owner), asset, amount)
 
 - **Custody binding.** `H2(chamber, reserve)` locks the note to one Chamber and one Reserve, the only instances that can move it. In the circuit, `chamber` and `reserve` are private inputs of the whole spend, so the binding is computed once for all four notes.
 - **Owner commitment.** `H2(blinding, owner)` hides the recipient. Whoever creates a note needs only the commitment, never the recipient's blinding or owner: `Chamber.deposit` takes it as an argument and requires it to be below the field order, and the circuit takes each output as an owner commitment and an amount.
-- **Note hash.** The leaf appended to the transactions tree. `Chamber.hashNote(chamber_, reserve_, ownerCommitment_, asset_, amount_)` computes it on-chain. A deposited note hashes the amount the Reserve actually received, not the amount requested.
+- **Note hash.** The leaf appended to the transactions tree. `Chamber.hashNote(chamber_, reserve_, ownerCommitment_, asset_, amount_)` computes it on-chain. A deposited note hashes the amount the Reserve actually received less the Reserve's fee, not the amount requested.
 - **Nullifier.** The note hash with the blinding increased by one. A spend publishes it and the Chamber records it as spent.
 
 Because the nullifier does not use the MIST Address secret, two consequences follow:

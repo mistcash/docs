@@ -11,15 +11,16 @@ These powers and limits cover the Groth16 contracts. For STwo, see [Reserve regi
 
 | Role | Held by | Can | Cannot |
 | --- | --- | --- | --- |
-| Chamber owner | One address, set at initialization. A Safe for a live Chamber | `registerReserve`, `setGuardian`, `enableTimelocks`, `setVerifier` and direct upgrades until timelocks are enabled, `proposeVerifier`, `executeVerifierUpdate`, `cancelVerifierUpdate`, `proposeUpgrade`, `upgradeToAndCall`, `cancelUpgrade`, `transferOwnership`, `unpauseInflows`, `unpauseSpends` | Renounce ownership. Turn timelocks off once enabled. Pause anything without being the guardian. Act on a Reserve after registering it |
+| Chamber owner | One address, set at initialization. A Safe for a live Chamber | `registerReserve`, `setGuardian`, `enableTimelocks`, `setVerifier` and direct upgrades until timelocks are enabled, `proposeVerifier`, `executeVerifierUpdate`, `cancelVerifierUpdate`, `proposeUpgrade`, `upgradeToAndCall`, `cancelUpgrade`, `transferOwnership`, `unpauseInflows`, `unpauseSpends`, and `setFeeVault` on each Reserve | Renounce ownership. Turn timelocks off once enabled. Pause anything without being the guardian. Act on a Reserve after registering it, except to set its fee vault |
 | Guardian | One address, named at initialization or set by the owner. May be zero | `pauseInflows`, `unpauseInflows`, `pauseSpends`, `unpauseSpends` | Pause spends for more than 3 days, or again within 7 days of the last pause ending. Pause `reclaimDeposit` or `rejectDeposits` |
-| Reserve admin | One address per Reserve, named in `registerReserve` | Every permission below. `grantPermission`, `revokePermission`, `transferAdmin` | Move a Reserve's assets |
-| `ASSETS` | Any accounts the admin grants | `setAssetMinDeposit` | Move assets |
+| Reserve admin | One address per Reserve, named in `registerReserve` | Every permission below. `grantPermission`, `revokePermission`, `transferAdmin`, `setFee`, `setFeeRecipient` | Move a Reserve's assets, beyond the fee on each deposit and withdrawal |
+| `ASSETS` | Any accounts the admin grants | `setAssetMinDeposit`, `setAssetMaxAmount` | Move assets |
 | `USERS` | Any accounts the admin grants, typically the registrar and its signers | `addUser`, `removeUser`, sign registrations, `revoke` every signature for a leaf | Remove the last member. Use a signature made before it lost `USERS` |
 | `METADATA` | Any accounts the admin grants | `updateAuditorKey` | Read members' spends: the auditor key has no cryptographic role |
 | `SCREENING` | Any accounts the admin grants | `setScreener` | Decide deposits itself, unless it names itself screener |
 | Deposit screener | One address per Reserve, set by `SCREENING` | `approveDeposits`, `rejectDeposits` for that Reserve's pending deposits | Move funds. Stop a reclaim |
 | Depositor, `refundTo` | Whoever deposited, and the address they named | The depositor reclaims a pending deposit, to itself, and can change `refundTo` while it is pending. Either reclaims a rejected deposit, paid to `refundTo` | Reclaim an approved deposit. `refundTo` cannot reclaim a pending one |
+| Fee withdrawer | One account per `FeeVault`, named by the vault's owner | Withdraw collected fees from the vault | Move a Reserve's assets |
 | Note owner | A wallet or contract, for `auth_done = 0` notes | Submit the spend of its notes | Hand submission to anyone else: the Chamber requires the owner as caller |
 | Relayer | Anyone | Submit an `auth_done = 1` spend | Change any public input of it |
 
@@ -82,8 +83,9 @@ Each row below is a trust assumption: the worst case if that holder acts against
 | Guardian | Pauses deposits with no time limit. The owner can call `unpauseInflows` itself, but a hostile guardian can pause again at once, so the owner replaces the guardian with `setGuardian` before unpausing; replacing the guardian alone does not end the pause. Halts all spends, withdrawals included, for up to 3 days, and must then wait 7 days after that pause ends before the next |
 | Whoever ran the trusted setup | Could forge a proof for any public inputs, including a withdrawal, if they kept the setup's secret randomness. The keys come from a single-party setup. See [Circuits](/circuits/) |
 | Reserve admin or `USERS` | Decides who can spend at a Reserve with members. Any single `USERS` holder, a hot signing key included, can remove a member, which leaves that member's notes there unspendable until they are registered again. Never registering a holder does the same. An exit spend for that case is **Planned**, and core's operations notes say not to deploy to production, or not to let any Reserve remove users, until it lands |
+| Reserve admin | Raises the fee, up to 100%, at once. It applies to every later deposit and withdrawal, including withdrawals of notes already held |
 | `METADATA` | Each update replaces the shared zkState root. Proofs against the old root stay valid for 10 minutes |
-| `ASSETS` | Listing an asset that charges outgoing fees, rebases downward, blocklists the Reserve or is upgradeable can leave notes that claim more than the Reserve holds |
+| `ASSETS` | A low maximum limits how much each withdrawal can take. Listing an asset that charges outgoing fees, rebases downward, blocklists the Reserve or is upgradeable can leave notes that claim more than the Reserve holds |
 | Screener | Keeps deposits out of the tree. Cannot take them: a pending deposit returns to its depositor, and a rejected one to the `refundTo` the depositor chose |
 
 Further limits apply to every user:

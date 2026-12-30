@@ -54,6 +54,7 @@ Four contracts carry the protocol. The Chamber keeps the record and verifies spe
 | Chamber | ChamberVerifier | `verifyProof(proof, input)` | None. A view that reverts on a bad proof |
 | Chamber | Reserve | `deposit(from, amount, asset)` | `onlyChamber` |
 | Chamber | Reserve | `withdraw(to, amount, asset)` | `onlyChamber` |
+| Chamber | Reserve | `refund(to, amount, asset)`, `payFee(asset, fee)` | `onlyChamber` |
 | Chamber | Reserve | `new Reserve(...)` from `registerReserve` | Chamber owner only, on the Chamber |
 | Reserve | Chamber | `setReserveConfig(reserveConfig)` | Registered Reserve, its own record |
 | Reserve | Chamber | `setReserveStateRoot(stateRoot)` | Registered Reserve, its own record |
@@ -76,11 +77,11 @@ The four Chamber setters act on `msg.sender`'s record, and the Chamber accepts t
 
 3. The Chamber checks that inflows are open, the Reserve is registered, the asset is listed there and the owner commitment is below the field order.
 
-4. The Chamber calls `Reserve.deposit(msg.sender, amount, asset)`. The Reserve pulls the asset and returns the balance it actually gained.
+4. The Chamber calls `Reserve.deposit(msg.sender, amount, asset)`. The Reserve pulls the asset and returns the balance it actually gained less its [fee](/contracts/reserve/#fees).
 
-5. The Chamber checks the received amount against 2^120 and the Reserve's minimum, and hashes the note over the received amount.
+5. The Chamber checks that amount against 2^120 and the Reserve's minimum, and hashes the note over it.
 
-6. Without a screener, the Chamber appends the note at once and `deposit` returns `(noteHash, 0)`. With one, the Chamber queues the note under a new deposit id and `deposit` returns `(noteHash, depositId)`. The screener later calls `approveDeposits` or `rejectDeposits`. The depositor can reclaim a pending deposit, and a rejected one is reclaimed to `refundTo`.
+6. Without a screener, the Chamber appends the note at once, has the Reserve pay the fee, and `deposit` returns `(noteHash, 0)`. With one, the Chamber queues the note under a new deposit id and `deposit` returns `(noteHash, depositId)`. The screener later calls `approveDeposits` or `rejectDeposits`. The depositor can reclaim a pending deposit, and a rejected one is reclaimed to `refundTo`.
 
 </Steps>
 
@@ -96,7 +97,7 @@ The four Chamber setters act on `msg.sender`'s record, and the Chamber accepts t
 
 4. The Chamber marks both nullifiers spent, files any commitments, and appends both new notes. A private payment ends here, with no assets moved.
 
-5. If `withdraw_amount` is not 0, the Chamber calls `Reserve(withdraw_reserve).withdraw(withdraw_to, withdraw_amount, withdraw_asset)` as its last step, and the Reserve pays the recipient.
+5. If `withdraw_amount` is not 0, the Chamber calls `Reserve(withdraw_reserve).withdraw(withdraw_to, withdraw_amount, withdraw_asset)` as its last step, and the Reserve pays the recipient the amount less its fee.
 
 </Steps>
 

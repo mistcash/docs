@@ -98,7 +98,7 @@ The guardian pauses inflows and spends separately. `inflowsPaused` stops `deposi
 | `Reserve: no user at index` | `removeUser` for an index with no member |
 | `Reserve: last user` | `removeUser` would empty the users tree |
 | `Chamber: asset not allowed` | The asset is not listed at the Reserve |
-| `Chamber: deposit below minimum` | The Reserve received less than its minimum |
+| `Chamber: deposit below minimum` | The amount the Reserve received, less its fee, is below its minimum |
 | `Chamber: spends paused`, `Chamber: inflows paused` | A pause is active |
 | `Chamber: not pending` | `setDepositRefundTo` on a deposit that is not pending |
 | `Chamber: only depositor` | A pending deposit reclaimed or re-addressed by someone else |

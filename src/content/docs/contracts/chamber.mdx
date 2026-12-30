@@ -50,11 +50,11 @@ A deposit takes no proof. The depositor first approves the Reserve, not the Cham
 2. The Reserve is registered (`reserve is not registered`).
 3. The asset is listed at the Reserve: its minimum deposit is not 0 (`Chamber: asset not allowed`).
 4. `ownerCommitment_` is below the field order (`Chamber: owner commitment not in field`).
-5. `Reserve.deposit(msg.sender, amount, asset_)` pulls the asset and returns the balance the Reserve actually gained, which must be above 0 (`Reserve: zero deposit`).
-6. The received amount is below 2^120 (`amount exceeds 2^120`) and at least the minimum (`Chamber: deposit below minimum`).
+5. `Reserve.deposit(msg.sender, amount, asset_)` pulls the asset. The balance the Reserve actually gained must be above 0 (`Reserve: zero deposit`) and within the asset's maximum (`Reserve: amount above maximum`). The call returns it less the Reserve's [fee](/contracts/reserve/#fees), as `received`.
+6. `received` is below 2^120 (`amount exceeds 2^120`) and at least the minimum (`Chamber: deposit below minimum`).
 7. The note hash, `hashNote(chamberId, reserve_, ownerCommitment_, asset_, received)`, is not already in a transactions tree (`transaction already exists`).
 
-The note binds the received amount, so an asset that takes a fee on the incoming transfer yields a smaller note, not a shortfall. What happens next depends on the Reserve's screener:
+The note binds `received`, so an asset that takes a fee on the incoming transfer yields a smaller note, not a shortfall. What happens next depends on the Reserve's screener:
 
 | Reserve | Result | Return value |
 | --- | --- | --- |

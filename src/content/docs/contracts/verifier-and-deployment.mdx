@@ -58,6 +58,7 @@ The script reads its settings from the environment:
 | `GUARDIAN` | Zero | The guardian, passed to `Chamber.initialize`. Required outside the development chains |
 | `DEV_FIXTURES` | `false` | Deploy a development Reserve, a mock asset and one registered user |
 | `USER_KEY_EXCHANGE` | 0 | The development user's key exchange. Required with `DEV_FIXTURES` |
+| `USDC`, `USDT`, `WETH` | Zero | The cash-like pool's assets. With `DEV_FIXTURES`, a mock replaces each one left unset; without it, the pool skips them |
 
 `isTestChain(chainId)` is true for chain IDs 31337, 11155111, 14853 and 296, the development chains. Every other chain is treated as production, and there `validate`:
 
@@ -72,10 +73,12 @@ The script then broadcasts, in order:
 1. `new ChamberVerifier()`.
 2. `new Chamber()`, the implementation, then `new ERC1967Proxy(implementation, initialize(initialOwner, verifier, GUARDIAN))`, the Chamber. `initialOwner` is `CHAMBER_OWNER`, unless `DEV_FIXTURES` is set or no owner is named, in which case it is the deployer.
 3. `new ManagerSigRegistrar()`.
-4. With `DEV_FIXTURES`: a mock ERC-20, `registerReserve(deployer, 789, 987)`, `setAssetMinDeposit(asset, 1)`, a `USERS` grant to the registrar, and a registration of `H2(deployer, USER_KEY_EXCHANGE)` signed by the deployer with a deadline one hour out.
-5. `chamber.transferOwnership(CHAMBER_OWNER)`, only if `CHAMBER_OWNER` is named and differs from `initialOwner`. That happens with `DEV_FIXTURES` and an owner other than the deployer. Timelocks are still off, so the owner can call `acceptOwnership()` at once.
+4. `new FeeVault(owner)`, owned by `CHAMBER_OWNER`, or by the deployer if no owner is named.
+5. With `DEV_FIXTURES`: a mock ERC-20, `registerReserve(deployer, 789, 987)`, `setAssetMinDeposit(asset, 1)`, a `USERS` grant to the registrar, and a registration of `H2(deployer, USER_KEY_EXCHANGE)` signed by the deployer with a deadline one hour out.
+6. Only if `initialOwner` is the deployer: the cash-like pool, `registerReserve(deployer, 0, 0)`. It has no members and no screener. Each deposit and withdrawal is capped at 500 USDC, 500 USDT or 2 WETH and pays a 0.3% fee. A named `CHAMBER_OWNER` is nominated as its admin with `transferAdmin`.
+7. `chamber.transferOwnership(CHAMBER_OWNER)`, only if `CHAMBER_OWNER` is named and differs from `initialOwner`. That happens with `DEV_FIXTURES` and an owner other than the deployer. Timelocks are still off, so the owner can call `acceptOwnership()` at once.
 
-Outside the development chains the Chamber is therefore built owned by its Safe, with its guardian in place, and the deployer key never holds any power over it. The script writes the address book to `deployments/<chainId>.json`, with the Chamber (the proxy), Chamber implementation, verifier, registrar, development Reserve and mock asset addresses. [Deployments](/contracts/deployments/) lists the published address books.
+Outside the development chains the Chamber is therefore built owned by its Safe, with its guardian in place, and the deployer key never holds any power over it. The script writes the address book to `deployments/<chainId>.json`, with the Chamber (the proxy), Chamber implementation, verifier, registrar, development Reserve, mock asset, cash-like pool, its three assets and fee vault addresses. [Deployments](/contracts/deployments/) lists the published address books.
 
 `Poseidon2` in `lib/Poseidon.sol` exposes `public` functions, so it is deployed as its own library contract and linked into the contracts that hash. The Chamber implementation links it and `ReserveDeployer`, so an upgrade can link new library deployments.
 
@@ -90,9 +93,10 @@ The development Reserve has a fixed auditor key (789, 987), a mock asset, no scr
 3. **Reserves.** The owner calls `registerReserve(admin, keyHash, keyInputPoint)` for each Reserve, naming a Safe as admin.
 4. **Screener first.** The Reserve admin, or a `SCREENING` holder, calls `setScreener` before any asset is listed.
 5. **Registration.** The admin grants `USERS` to the registrar and to each signer.
-6. **Assets.** An `ASSETS` holder lists each asset with `setAssetMinDeposit`. Never list an asset that charges outgoing fees, rebases, blocklists or can be upgraded.
-7. **Timelocks.** Once the verifier and implementation are final, the owner calls `enableTimelocks()`, before any Reserve takes deposits. The call cannot be undone.
-8. **Monitoring.** Watch the events listed on [Events and errors](/contracts/events-and-errors/#what-to-monitor).
+6. **Assets.** An `ASSETS` holder lists each asset with `setAssetMinDeposit`, and caps it with `setAssetMaxAmount` if the Reserve needs a maximum. Never list an asset that charges outgoing fees, rebases, blocklists or can be upgraded.
+7. **Fees.** For a Reserve with a fee, the Chamber owner calls `setFeeVault` before the Reserve admin calls `setFee`.
+8. **Timelocks.** Once the verifier and implementation are final, the owner calls `enableTimelocks()`, before any Reserve takes deposits. The call cannot be undone.
+9. **Monitoring.** Watch the events listed on [Events and errors](/contracts/events-and-errors/#what-to-monitor).
 
 ## Toolchain
 
