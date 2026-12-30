@@ -236,9 +236,11 @@ The middleware is the caller of `handleZkp`, so the spent notes must belong to a
 
 Quote `relayerFee` before the sender proves: the gas for the call at the current price, in the withdrawn asset, plus your margin.
 
-`relayerFee` counts base units of whichever asset the spend withdraws. Before sending, check `inputs.withdrawAsset` and the decoded terms against your quote. Then simulate `relay` and send it. The simulation catches a bad proof, terms that differ from the proof, an unmet minimum or a spent note before you pay any gas.
+`relayerFee` counts base units of whichever asset the spend withdraws. Before sending, check `inputs.withdrawAsset` and the decoded terms against your quote. Then simulate `relay` and send it. The simulation catches a bad proof, terms that differ from the proof, an unmet minimum or a spent note before you pay any gas. It covers only the state at that moment: if a note is spent, a root expires or the Reserve's fee changes before the transaction settles, `relay` can revert and you still pay the gas.
 
-The terms name the relayer, so it is paid whoever sends the transaction. If the relayer never sends it, the sender can prove the spend again with another relayer's terms, or call `relay` from an account with no public link to them. The caller's address is public, so the sender's own wallet would link them to the spend.
+The terms name the relayer, so it is paid whoever sends the transaction. If the relayer never sends it, the sender can prove a spend of the same notes again with another relayer's terms, or call `relay` from an account with no public link to them. The caller's address is public, so the sender's own wallet would link them to the spend.
+
+Reuse the same notes because the first proof can still settle: shared nullifiers let only one of the two through. A private spend also needs a new [message key](/circuits/stark-spends/#choose-a-spend) for the second proof: a fresh random `ukx`, or an unused `key_index` where registration is required.
 
 ## What a relayed spend reveals
 
@@ -248,6 +250,6 @@ The withdrawal is public: its asset, Reserve, amount and the middleware's addres
 
 A relayed [public spend](/circuits/stark-spends/#public-spends) also publishes the sender, the hashes of both spent notes, both output owner commitments, both output amounts and the asset.
 
-A private payment that pays its relayer this way reveals the asset and Reserve of the payment too.
+A private payment that pays its relayer this way reveals the asset and Reserve of the payment too. If it withdraws only the fee, name the relayer as `recipient` with a `minRecipientAmount` of 0: `relay` rejects a zero address, and the sender's own wallet would link them to the spend.
 
 **Planned:** a separate fee pool pays relayers from its own notes, so a relayed private payment keeps its asset and Reserve private.
