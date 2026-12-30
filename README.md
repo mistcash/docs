@@ -17,9 +17,12 @@ npm run dev        # local dev server with HMR
 | --- | --- |
 | `npm run check` | Run Astro and TypeScript checks |
 | `npm run copyrules` | Check prose against MIST copy rules (`scripts/copy-rules.mjs`) |
+| `npm test` | Test the scripts in `scripts/` |
 | `npm run build` | Build static site to `dist/` |
 | `npm run preview` | Preview built `dist/` locally |
 | `npm run linkcheck` | Check internal links in built `dist/` |
+| `npm run deployments` | Regenerate the STwo address books from a core checkout (`MIST_CORE`, default `../core`) |
+| `npm run deployments:check` | Check the STwo address books against the same checkout |
 
 ## Layout
 
@@ -28,4 +31,5 @@ npm run dev        # local dev server with HMR
 - `src/content/docs/contracts/` — Chamber, Reserve, registrar, trees/roots, verifier, deployment
 - `src/content/docs/sdk/` — `@mistcash/sdk` install, client, transfers, deposits, prover backends
 - `src/content/docs/guides/` — how-to guides, such as the relay middleware
+- `src/data/` — address books on the Deployments page. `stark-deployments.json` is generated, `deployments.json` holds the Groth16 deployments
 - `scripts/copy-rules.mjs` — prose linter enforced by CI

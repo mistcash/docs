@@ -1,8 +1,8 @@
-// Holds every docs page to the MIST copy rules (landing/PRODUCT.md, "Copy
-// rules"; the same patterns as landing/src/lib/copy-rules.ts). Prose only:
-// fenced code, inline code and import lines are skipped, so a code sample may
-// say `token` or `test` where the API does. Run: npm run copyrules
-import { readdirSync, readFileSync, statSync } from "node:fs";
+// Holds every docs page to the MIST copy rules, the same patterns the MIST
+// website uses. Prose only: fenced code, inline code and import lines are
+// skipped, so a code sample may say `token` or `test` where the API does.
+// Run: npm run copyrules
+import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 export const RULES = [
@@ -66,7 +66,7 @@ function* walk(dir) {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.filename === realpathSync(process.argv[1])) {
   const root = process.argv[2] ?? "src/content/docs";
   let files = 0;
   let bad = 0;
