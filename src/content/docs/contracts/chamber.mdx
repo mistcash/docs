@@ -115,7 +115,7 @@ This one function settles every spend, whether a private payment, a withdrawal o
 | 8 | Neither nullifier is spent. Both are marked spent | `transaction is spent` |
 | 9 | If commitments were published: file them under element 0 and emit `PrivateTransfer` | `private tx key used` |
 | 10 | Append `new_note_1`, then `new_note_2` | None in practice: a full tree rolls over |
-| 11 | If `withdraw_amount` is not 0: `Reserve(withdraw_reserve).withdraw(withdraw_to, withdraw_amount, withdraw_asset)` | The asset's transfer revert |
+| 11 | If `withdraw_amount` is not 0: `Reserve(withdraw_reserve).withdraw(withdraw_to, withdraw_amount, withdraw_asset)`. The amount must be within the asset's maximum, and a Reserve with a fee rate above 0 needs a fee vault | `Reserve: amount above maximum`, `Reserve: no fee vault`, or the asset's transfer revert |
 
 - A private payment moves no assets, and the withdrawal call comes last, after every state write.
 - Every spend appends two notes, zero-amount outputs included, so spends look alike.
