@@ -1,4 +1,8 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { checkSamples, extractSamples, toModules } from "./check-samples.mjs";
 
@@ -43,4 +47,24 @@ test("reports an interface excerpt that differs from the SDK type", () => {
   assert.deepEqual(errorsOf(ts(missing)), ["page.mdx:2 StorageAdapter differs from the type @mistcash/sdk exports"]);
   const optional = "interface AddressBook { chamber: Hex; registrar: Hex; reserve: Hex; token: Hex; verifier?: Hex }";
   assert.equal(errorsOf(ts(optional)).length, 1);
+});
+
+/** Runs the command on a docs directory holding `pages`. */
+function run(t, pages) {
+  const dir = mkdtempSync(join(tmpdir(), "samples-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const [name, text] of Object.entries(pages)) writeFileSync(join(dir, name), text);
+  return spawnSync(process.execPath, [join(import.meta.dirname, "check-samples.mjs"), dir], { encoding: "utf8" });
+}
+
+test("the command fails on a page with a broken sample", (t) => {
+  const { status, stdout } = run(t, { "page.mdx": ts('import "viem";\nleaf;') });
+  assert.match(stdout, /samples: 1 checked, 1 errors/);
+  assert.notEqual(status, 0);
+});
+
+test("the command fails on a directory with no samples", (t) => {
+  const { status, stdout } = run(t, {});
+  assert.match(stdout, /samples: 0 checked, 0 errors/);
+  assert.notEqual(status, 0);
 });
