@@ -32,7 +32,11 @@ This is the shape of `core-deploy/dist/deployments/<chainId>.json`, which `Deplo
 ## Configuration
 
 ```ts
-new MistClient({ book, chainId, chain, prover, callbacks, store, secretOf, addressOf });
+import { MistClient, type MistClientOpts } from "@mistcash/sdk";
+
+declare const options: MistClientOpts;
+
+const client = new MistClient(options);
 ```
 
 | Option | Type | Purpose |

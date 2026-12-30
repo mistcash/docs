@@ -46,10 +46,18 @@ Each struct field takes the value below when the call lands, and the last column
 
 `registerUserDigest(reserve, leaf, signer, deadline)` returns the digest to sign, with the three counters filled in at their current values: `keccak256("\x19\x01" || domainSeparator() || structHash)`.
 
-A signer can produce the same digest with viem's `signTypedData`; the example assumes `publicClient`, `walletClient`, `account`, `reserve`, `registrar`, `leaf` and `deadline` are already defined:
+A signer can produce the same digest with viem's `signTypedData`:
 
 ```ts
-import { keccak256, parseAbi, toHex } from "viem";
+import { keccak256, parseAbi, toHex, type Account, type Address, type PublicClient, type WalletClient } from "viem";
+
+declare const publicClient: PublicClient;
+declare const walletClient: WalletClient;
+declare const account: Account; // the signer
+declare const reserve: Address;
+declare const registrar: Address;
+declare const leaf: bigint;
+declare const deadline: bigint;
 
 const reserveAbi = parseAbi([
   "function leafNonce(uint256 leaf) view returns (uint256)",
