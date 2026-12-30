@@ -67,7 +67,7 @@ A proof has 10 levels of three siblings, ascending within each level, so 30 elem
 | --- | --- |
 | `Chamber.merkleProof(index)` | The 30-element proof for global note index `index`, against the current root of that note's transactions tree |
 | `Reserve.registeredUserProof(index)` | The 30-element proof for the user at `index`, against the Reserve's users root |
-| `core/circuits/lib/merkle` | The native Go tree, `NativeHM4Tree`, with `NativeHM4ProveAt(idx)` |
+| [`circuits/lib/merkle`](https://github.com/mistcash/core/tree/ead766cef94d2821ba7474784864e40dba986d40/circuits/lib/merkle) | The native Go tree, `NativeHM4Tree`, with `NativeHM4ProveAt(idx)` |
 
 The contracts return a flat array, level by level, and the circuit takes the same values as `[10][3]`.
 
