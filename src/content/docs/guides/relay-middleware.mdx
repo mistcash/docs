@@ -69,7 +69,7 @@ interface IMistReceiver is IERC165 {
 
 ## A relay middleware
 
-The sender proves a spend that withdraws to this contract, with `payload(terms)` as its `txPayload`. Anyone can call `relay`. It checks the terms, submits the spend and pays the relayer and the recipient named in them.
+The sender proves a spend that withdraws to this contract, with `payload(terms)` as its `txPayload`. Anyone can call `relay`. It checks the terms, submits the spend and pays the relayer and the recipient named in them. The spend settles only if the recipient gets at least `minRecipientAmount`.
 
 ```solidity
 // RelayMiddleware.sol
@@ -98,12 +98,15 @@ contract RelayMiddleware is IMistReceiver, ReentrancyGuard {
     address relayer;
     uint256 relayerFee;
     address recipient;
+    uint256 minRecipientAmount;
   }
 
   error NotChamber();
   error NotSubmittedHere();
   error WrongTerms();
+  error AuthNotDone();
   error FeeNotCovered();
+  error RecipientBelowMinimum();
 
   IChamber public immutable chamber;
 
@@ -131,15 +134,18 @@ contract RelayMiddleware is IMistReceiver, ReentrancyGuard {
         || inputs.withdrawAmount == 0 || terms.relayer == address(0)
         || terms.recipient == address(0)
     ) revert WrongTerms();
+    if (!inputs.authDone) revert AuthNotDone();
 
     chamber.handleZkp(proof, inputs, auditorData);
 
     uint256 amount = received;
     delete received;
     if (amount < terms.relayerFee) revert FeeNotCovered();
+    uint256 rest = amount - terms.relayerFee;
+    if (rest < terms.minRecipientAmount) revert RecipientBelowMinimum();
     IERC20 asset = IERC20(inputs.withdrawAsset);
     asset.safeTransfer(terms.relayer, terms.relayerFee);
-    asset.safeTransfer(terms.recipient, amount - terms.relayerFee);
+    asset.safeTransfer(terms.recipient, rest);
   }
 
   /// @notice The Chamber calls this after it pays a withdrawal here.
@@ -165,8 +171,10 @@ contract RelayMiddleware is IMistReceiver, ReentrancyGuard {
 1. **Accept calls only from the Chamber.** Compare `msg.sender` with the Chamber's address.
 2. **Accept only spends you submitted.** `submitter` is the middleware itself when the spend came through `relay`. Any other submitter reverts, so the withdrawal always reaches the code that pays it out.
 3. **Check the terms before you submit.** Hash them with the chain ID and your own address, so a proof made for one middleware works nowhere else.
-4. **Pay out `received`.** The Reserve deducts its fee before the assets arrive, so `withdrawAmount` can be more than the contract holds.
-5. **Finish in one transaction.** Settle everything the terms promise before `relay` returns, and revert if you cannot.
+4. **Require `authDone`.** The proof then authorises the spend, not the middleware's address as caller.
+5. **Pay out `received`.** The Reserve deducts its fee before the assets arrive, so `withdrawAmount` can be more than the contract holds.
+6. **Bound what the sender's recipient gets.** The Reserve's fee applies when the spend settles. Bind a minimum in the terms and revert below it.
+7. **Finish in one transaction.** Settle everything the terms promise before `relay` returns, and revert if you cannot.
 
 The terms can bind any action: a swap, a deposit into another protocol or a payment split. Add the fields to `Terms`, act on them in `relay`, and keep the hook unchanged.
 
@@ -177,7 +185,12 @@ Compute the payload with the same encoding, then prove the spend with it. In the
 ```ts
 import { encodeAbiParameters, keccak256, type Address, type Hex } from "viem";
 
-export type Terms = { relayer: Address; relayerFee: bigint; recipient: Address };
+export type Terms = {
+  relayer: Address;
+  relayerFee: bigint;
+  recipient: Address;
+  minRecipientAmount: bigint;
+};
 
 export function relayPayload(chainId: number, middleware: Address, terms: Terms): Hex {
   return keccak256(
@@ -191,6 +204,7 @@ export function relayPayload(chainId: number, middleware: Address, terms: Terms)
             { name: "relayer", type: "address" },
             { name: "relayerFee", type: "uint256" },
             { name: "recipient", type: "address" },
+            { name: "minRecipientAmount", type: "uint256" },
           ],
         },
       ],
@@ -200,7 +214,9 @@ export function relayPayload(chainId: number, middleware: Address, terms: Terms)
 }
 ```
 
-Before proving, compare the result with the contract's own `payload(terms)`. The withdrawal must cover the recipient's amount, the relayer's fee and the Reserve's fee.
+Before proving, compare the result with the contract's own `payload(terms)`.
+
+Set `minRecipientAmount` to the least the recipient accepts, in base units of the withdrawn asset. The withdrawal must cover that amount, the relayer's fee and the Reserve's fee. If it falls short when the spend settles, `relay` reverts and the notes stay unspent.
 
 The middleware is the caller of `handleZkp`, so the spent notes must belong to a MIST Address. A note owned by a wallet can be spent only by that wallet.
 
