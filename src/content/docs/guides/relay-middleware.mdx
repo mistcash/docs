@@ -238,7 +238,7 @@ Quote `relayerFee` before the sender proves: the gas for the call at the current
 
 `relayerFee` counts base units of whichever asset the spend withdraws. Before sending, check `inputs.withdrawAsset` and the decoded terms against your quote. Then simulate `relay` and send it. The simulation catches a bad proof, terms that differ from the proof, an unmet minimum or a spent note before you pay any gas.
 
-The terms name the relayer, so it is paid whoever sends the transaction. If the relayer never sends it, the sender can call `relay` from any other account.
+The terms name the relayer, so it is paid whoever sends the transaction. If the relayer never sends it, the sender can prove the spend again with another relayer's terms, or call `relay` from an account with no public link to them. The caller's address is public, so the sender's own wallet would link them to the spend.
 
 ## What a relayed spend reveals
 
