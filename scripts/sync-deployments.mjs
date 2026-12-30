@@ -1,78 +1,60 @@
 #!/usr/bin/env node
-// scripts/sync-deployments.mjs — generate the site's address books from
-// core's published ones.
+// Generates src/data/stark-deployments.json, the STwo address books the site
+// renders, from the books core publishes in deployments/stark/<chainId>.json.
 // Usage: npm run deployments          (regenerate)
 //        npm run deployments:check    (exit 1 if the committed file is stale)
-// Source: $MIST_CORE/deployments/stark/<chainId>.json (default: ../core), written to
-// src/data/stark-deployments.json. With --legacy, the Groth16 books in
-// $MIST_CORE/deployments/<chainId>.json are written to src/data/deployments.json.
+// Set MIST_CORE to the core checkout (default: ../core).
 
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const CORE = resolve(ROOT, process.env.MIST_CORE ?? "../core");
-const DIR = join(CORE, "deployments");
-const OUT = join(ROOT, "src/data/deployments.json");
-const CHECK = process.argv.includes("--check");
-const STARK_DIR = join(DIR, "stark");
-const STARK_OUT = join(ROOT, "src/data/stark-deployments.json");
-const STARK = !process.argv.includes("--legacy") && existsSync(STARK_DIR);
+const BOOKS = join(resolve(ROOT, process.env.MIST_CORE ?? "../core"), "deployments/stark");
+const OUT = join(ROOT, "src/data/stark-deployments.json");
 
-const CONTRACTS = ["chamber", "verifier", "registrar", "reserve", "token", "defaultReserve", "feeVault", "usdc", "usdt", "weth"];
-const LIBRARIES = ["Poseidon2", "ReserveDeployer"];
-
+const CONTRACTS = [
+  "chamber", "verifier", "registrar", "reserve", "token", "defaultReserve",
+  "feeVault", "usdc", "usdt", "weth", "chamberImplementation",
+];
 const MODULES = ["StwoPcsModule", "StwoFriModule", "SpendAirModule"];
 
-const addressOf = (file) => (value, field) => {
-  if (!/^0x[0-9a-fA-F]{40}$/.test(value ?? "")) throw new Error(`${file}: ${field} is not an address`);
-  return value;
-};
-
-/** One book in a fixed key order; a missing or malformed address fails generation. */
+/** One book in a fixed key order. A missing or malformed value fails generation. */
 function normalize(file, raw) {
-  const address = addressOf(file);
-  const book = Object.fromEntries(CONTRACTS.map((k) => [k, address(raw[k], k)]));
-  book.libraries = Object.fromEntries(LIBRARIES.map((k) => [k, address(raw.libraries?.[k], `libraries.${k}`)]));
-  return book;
-}
-
-/** One STwo book: the contracts, the verifier's profile and modules, and the library. */
-function normalizeStark(file, raw) {
-  const address = addressOf(file);
-  const book = Object.fromEntries([...CONTRACTS, "chamberImplementation"].map((k) => [k, address(raw[k], k)]));
+  const address = (value, field) => {
+    if (!/^0x[0-9a-fA-F]{40}$/.test(value ?? "")) throw new Error(`${file}: ${field} is not an address`);
+    return value;
+  };
   const { name, configId } = raw.profile ?? {};
   if (typeof name !== "string" || !/^0x[0-9a-f]{64}$/.test(configId ?? "")) throw new Error(`${file}: profile is invalid`);
-  book.profile = { name, configId };
-  book.verifierModules = Object.fromEntries(
-    MODULES.map((k) => [k, address(raw.verifierModules?.[k], `verifierModules.${k}`)]),
-  );
-  book.libraries = { ReserveDeployer: address(raw.libraries?.ReserveDeployer, "libraries.ReserveDeployer") };
-  return book;
+  return {
+    ...Object.fromEntries(CONTRACTS.map((k) => [k, address(raw[k], k)])),
+    profile: { name, configId },
+    verifierModules: Object.fromEntries(
+      MODULES.map((k) => [k, address(raw.verifierModules?.[k], `verifierModules.${k}`)]),
+    ),
+    libraries: { ReserveDeployer: address(raw.libraries?.ReserveDeployer, "libraries.ReserveDeployer") },
+  };
 }
 
-if (!existsSync(DIR)) {
-  console.error(`core deployments not found at ${DIR}`);
-  console.error("Set MIST_CORE to the core checkout, or run from the superrepo layout.");
+const files = (existsSync(BOOKS) ? readdirSync(BOOKS) : []).filter((f) => /^\d+\.json$/.test(f));
+if (files.length === 0) {
+  console.error(`No STwo address books in ${BOOKS}. Set MIST_CORE to the core checkout.`);
   process.exit(1);
 }
-const from = STARK ? STARK_DIR : DIR;
 const books = Object.fromEntries(
-  readdirSync(from)
-    .filter((f) => /^\d+\.json$/.test(f))
+  files
     .sort((a, b) => parseInt(a) - parseInt(b))
-    .map((f) => [f.slice(0, -5), (STARK ? normalizeStark : normalize)(f, JSON.parse(readFileSync(join(from, f), "utf8")))]),
+    .map((f) => [f.slice(0, -5), normalize(f, JSON.parse(readFileSync(join(BOOKS, f), "utf8")))]),
 );
 const text = JSON.stringify(books, null, 2) + "\n";
-const out = STARK ? STARK_OUT : OUT;
-const rel = relative(ROOT, out);
-const chains = Object.keys(books).join(", ") || "none";
+const rel = relative(ROOT, OUT);
+const chains = Object.keys(books).join(", ");
 
-if (!CHECK) {
-  writeFileSync(out, text);
+if (!process.argv.includes("--check")) {
+  writeFileSync(OUT, text);
   console.log(`Wrote ${rel} (chains: ${chains}).`);
-} else if ((existsSync(out) ? readFileSync(out, "utf8") : "") === text) {
+} else if ((existsSync(OUT) ? readFileSync(OUT, "utf8") : "") === text) {
   console.log(`Deployments match core (chains: ${chains}).`);
 } else {
   console.error(`${rel} is stale against core. Run \`npm run deployments\` and review the diff.`);
