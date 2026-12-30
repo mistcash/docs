@@ -9,10 +9,29 @@ This page walks through the whole flow in one Node script: join a Reserve, depos
 
 ## Before running
 
-- A local chain with core deployed by core-deploy (`scripts/deploy.sh deploy`). At core `fa7b92d` the Chamber's runtime code is over the EIP-170 limit of 24,576 bytes, so the local chain runs with `--disable-code-size-limit`, which `deploy.sh` sets.
-- The deployment's address book, `core-deploy/dist/deployments/<chainId>.json`. The deploy script creates the fixture Reserve and lists the asset only on chain 31337 and one public development chain. Without fixtures, `reserve` and `token` in the book are the zero address, and the script treats every other chain as production.
-- On the local deployment, dev account 0 is the Chamber owner and the fixture Reserve's admin, dev account 5 is the guardian, the registrar holds `USERS`, and the asset is listed with a minimum deposit of 1.
-- `PRIVATE_KEY` set to dev account 0's key.
+The script needs [Foundry](https://getfoundry.sh) and a checkout of core at [`ead766c`](https://github.com/mistcash/core/tree/ead766cef94d2821ba7474784864e40dba986d40), the commit the 0.6.0 prover was built from. Start a local chain in one terminal:
+
+```sh
+anvil
+```
+
+In a second terminal, deploy the contracts with the development fixtures. `PRIVATE_KEY` is the key Anvil prints for account 0.
+
+```sh
+git clone https://github.com/mistcash/core
+cd core
+git checkout ead766cef94d2821ba7474784864e40dba986d40
+git submodule update --init --recursive
+cd contracts
+mkdir -p deployments
+export PRIVATE_KEY=0x... # account 0
+DEV_FIXTURES=true USER_KEY_EXCHANGE=0x6b6579 \
+  forge script script/Deploy.s.sol --rpc-url http://127.0.0.1:8545 --broadcast
+```
+
+The deploy script writes the address book to `core/contracts/deployments/31337.json`. Account 0 is the Chamber owner and the development Reserve's admin, the registrar holds `USERS`, and the mock asset is listed with a minimum deposit of 1.
+
+Keep `PRIVATE_KEY` set and run the script below from the directory that holds the `core` checkout.
 
 ## The script
 
@@ -74,7 +93,7 @@ function chainAdapter(wallet: WalletClient): ChainAdapter {
 This step loads the prover and creates the client from the address book, the adapter and the prover.
 
 ```ts
-const book = JSON.parse(await readFile("core-deploy/dist/deployments/31337.json", "utf8")) as AddressBook;
+const book = JSON.parse(await readFile("core/contracts/deployments/31337.json", "utf8")) as AddressBook;
 
 const prover = await loadProver(); // reads wasm/mist.wasm from disk in Node
 const client = new MistClient({

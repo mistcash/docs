@@ -19,7 +19,7 @@ interface AddressBook {
 }
 ```
 
-This is the shape of `core-deploy/dist/deployments/<chainId>.json`, which `Deploy.s.sol` writes. Without dev fixtures, `reserve` and `token` are the zero address.
+`Deploy.s.sol` in core writes these fields, among others, to `contracts/deployments/<chainId>.json`. Without dev fixtures, `reserve` and `token` are the zero address.
 
 | Field | Used for |
 | --- | --- |
