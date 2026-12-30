@@ -75,7 +75,7 @@ The script then broadcasts, in order:
 3. `new ManagerSigRegistrar()`.
 4. `new FeeVault(owner)`, owned by `CHAMBER_OWNER`, or by the deployer if no owner is named.
 5. With `DEV_FIXTURES`: a mock ERC-20, `registerReserve(deployer, 789, 987)`, `setAssetMinDeposit(asset, 1)`, a `USERS` grant to the registrar, and a registration of `H2(deployer, USER_KEY_EXCHANGE)` signed by the deployer with a deadline one hour out.
-6. Only if `initialOwner` is the deployer: the cash-like pool, `registerReserve(deployer, 0, 0)`. It has no members and no screener. Each deposit and withdrawal is capped at 500 USDC, 500 USDT or 2 WETH and pays a 0.3% fee. A named `CHAMBER_OWNER` is nominated as its admin with `transferAdmin`.
+6. Only if `initialOwner` is the deployer: the cash-like pool, `registerReserve(deployer, 0, 0)`. It has no members and no screener. Each deposit and withdrawal is capped at 500 USDC, 500 USDT or 2 WETH and pays a 0.3% fee. A named `CHAMBER_OWNER` that differs from the deployer is nominated as its admin with `transferAdmin`.
 7. `chamber.transferOwnership(CHAMBER_OWNER)`, only if `CHAMBER_OWNER` is named and differs from `initialOwner`. That happens with `DEV_FIXTURES` and an owner other than the deployer. Timelocks are still off, so the owner can call `acceptOwnership()` at once.
 
 Outside the development chains the Chamber is therefore built owned by its Safe, with its guardian in place, and the deployer key never holds any power over it. The script writes the address book to `deployments/<chainId>.json`, with the Chamber (the proxy), Chamber implementation, verifier, registrar, development Reserve, mock asset, cash-like pool, its three assets and fee vault addresses. [Deployments](/contracts/deployments/) lists the published address books.

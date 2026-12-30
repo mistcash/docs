@@ -27,7 +27,7 @@ A spend with no commitments emits only its two `NoteAppended` events. Nullifiers
 | --- | --- |
 | `DepositQueued(uint256 indexed depositId, uint256 noteHash, address indexed reserve, address indexed depositor, address asset, uint256 amount, address refundTo)` | A deposit at a screened Reserve is queued. `amount` is what the Reserve received less its fee, and `refundTo` who a rejection refunds |
 | `DepositRefundToSet(uint256 indexed depositId, address refundTo)` | The depositor changes a pending deposit's `refundTo` |
-| `DepositApproved(uint256 indexed depositId, uint256 indexed noteHash, bytes32 evidence)` | The screener admits a queued deposit. A `NoteAppended` follows |
+| `DepositApproved(uint256 indexed depositId, uint256 indexed noteHash, bytes32 evidence)` | The screener admits a queued deposit. Its `NoteAppended` comes first |
 | `DepositRejected(uint256 indexed depositId, bytes32 evidence)` | The screener refuses a queued deposit. A reclaim now pays its `refundTo` |
 | `DepositDuplicateRejected(uint256 indexed depositId, uint256 indexed noteHash)` | Approval finds the note already in a tree and rejects the deposit instead |
 | `DepositReclaimed(uint256 indexed depositId, address indexed depositor, address to)` | A pending deposit is paid back to the depositor, or a rejected one to `refundTo`, as `to` |
@@ -102,7 +102,7 @@ An operator watching a deployment should do the following:
 - Compare the code hashes in `VerifierUpdateProposed` and `UpgradeProposed` with the expected builds, and check that `TimelocksEnabled` was emitted.
 - Watch `SpendsPaused`, `InflowsPaused`, `OwnershipTransferQueued` and `TxTreeOpened`.
 - Watch `ZkStateRootUpdated` for root churn.
-- Watch each Reserve's `AdminTransferStarted`, `PermissionGranted`, `FeeSet` and `AssetMaxAmountSet`.
+- Watch each Reserve's `AdminTransferStarted`, `PermissionGranted`, `FeeSet`, `FeeVaultSet` and `AssetMaxAmountSet`.
 - Compare each Reserve's balances with the notes it custodies.
 
 ## Revert reasons
@@ -164,7 +164,7 @@ An operator watching a deployment should do the following:
 | `Reserve: only chamber` | `deposit`, `withdraw`, `refund` or `payFee` from any address but the Chamber |
 | `Reserve: zero deposit` | The Reserve's balance did not grow |
 | `Reserve: amount above maximum` | A deposit or withdrawal above the asset's maximum |
-| `Reserve: no fee vault` | A deposit or withdrawal at a Reserve with a fee rate and no fee vault |
+| `Reserve: no fee vault` | A deposit or withdrawal at a Reserve with a fee rate and no fee vault, or `approveDeposits` on a queued deposit that holds a fee while no vault is set |
 | `Reserve: fee above 100%` | `setFee` above 10,000 basis points |
 | `Reserve: only chamber owner` | `setFeeVault` from another caller |
 | `Reserve: only admin` | An admin function from another caller |

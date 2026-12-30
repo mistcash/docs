@@ -152,7 +152,7 @@ A Reserve can charge a fee on each deposit and withdrawal. `feeBps` is the rate 
 
 - **`setFee`** sets the rate, at most 10,000 (`Reserve: fee above 100%`), and emits `FeeSet`. It applies at once, to every later deposit and withdrawal.
 - **`setFeeRecipient`** names who receives the Reserve's share and emits `FeeRecipientSet`. Zero, the default, means the admin.
-- **`setFeeVault`** names the vault that receives the protocol's share and emits `FeeVaultSet`. Only the Chamber owner can call it (`Reserve: only chamber owner`). While the rate is above 0 and no vault is set, deposits and withdrawals revert with `Reserve: no fee vault`.
+- **`setFeeVault`** names the vault that receives the protocol's share and emits `FeeVaultSet`. Only the Chamber owner can call it (`Reserve: only chamber owner`). While the rate is above 0 and no vault is set, deposits and withdrawals revert with `Reserve: no fee vault`. Approving a queued deposit that holds a fee also needs a vault, even at a rate of 0; reclaiming it does not.
 
 Half of each fee, rounded down, goes to the vault and the rest to the fee recipient.
 
