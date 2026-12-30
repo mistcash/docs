@@ -112,7 +112,10 @@ contract RelayMiddleware is IMistReceiver, ReentrancyGuard {
 
   IChamber public immutable chamber;
 
-  /// @dev What the hook reported for the spend `relay` is submitting.
+  /// @dev The `txPayload` of the spend `relay` is submitting, else zero.
+  uint256 private expected;
+
+  /// @dev What the hook reported for that spend.
   uint256 private received;
 
   constructor(IChamber chamber_) {
@@ -139,7 +142,9 @@ contract RelayMiddleware is IMistReceiver, ReentrancyGuard {
     ) revert WrongTerms();
     if (!inputs.authDone) revert AuthNotDone();
 
+    expected = inputs.txPayload;
     chamber.handleZkp(proof, inputs, auditorData);
+    delete expected;
 
     uint256 amount = received;
     delete received;
@@ -153,12 +158,16 @@ contract RelayMiddleware is IMistReceiver, ReentrancyGuard {
 
   /// @notice The Chamber calls this after it pays a withdrawal here.
   /// Reverting undoes the whole spend.
-  function mistInput(address submitter, SpendInputs calldata, bytes calldata, uint256 amount)
-    external
-    returns (bytes4)
-  {
+  function mistInput(
+    address submitter,
+    SpendInputs calldata inputs,
+    bytes calldata,
+    uint256 amount
+  ) external returns (bytes4) {
     if (msg.sender != address(chamber)) revert NotChamber();
-    if (submitter != address(this)) revert NotSubmittedHere();
+    if (
+      submitter != address(this) || expected == 0 || inputs.txPayload != expected
+    ) revert NotSubmittedHere();
     received = amount;
     return IMistReceiver.mistInput.selector;
   }
@@ -172,14 +181,14 @@ contract RelayMiddleware is IMistReceiver, ReentrancyGuard {
 ### Rules for any middleware
 
 1. **Accept calls only from the Chamber.** Compare `msg.sender` with the Chamber's address.
-2. **Accept only spends you submitted.** `submitter` is the middleware itself when the spend came through `relay`. Any other submitter reverts, so the withdrawal always reaches the code that pays it out.
+2. **Accept only the spend you are submitting.** `relay` sets `expected` to the spend's `txPayload` just before `handleZkp` and clears it just after. The hook requires that payload and the middleware itself as `submitter`. Any other spend reverts, so the withdrawal always reaches the code that pays it out.
 3. **Check the terms before you submit.** Hash them with the chain ID and your own address, so a proof made for one middleware works nowhere else.
 4. **Require `authDone`.** The proof then authorises the spend, not the middleware's address as caller.
 5. **Pay out `received`.** The Reserve deducts its fee before the assets arrive, so `withdrawAmount` can be more than the contract holds.
 6. **Bound what you send the sender's recipient.** The Reserve's fee applies when the spend settles. Bind a minimum in the terms and revert below it.
 7. **Finish in one transaction.** Settle everything the terms promise before `relay` returns, and revert if you cannot.
 
-The terms can bind any action: a swap, a deposit into another protocol or a payment split. Add the fields to `Terms`, act on them in `relay`, and keep the hook unchanged.
+The terms can bind any action: a swap, a deposit into another protocol or a payment split. Add the fields to `Terms` and act on them in `relay`, after it clears `expected` and reads `received`. Keep the hook, `expected` and `nonReentrant` as they are. Call only contracts that the middleware's own code names, never an address taken from the terms.
 
 ## The sender
 
