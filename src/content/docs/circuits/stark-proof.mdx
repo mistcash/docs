@@ -25,7 +25,7 @@ A Keccak-256 transcript supplies the randomness. It absorbs the proof parameters
 
 **Masking.** Random padding rows in every component and fresh randomness in every proof are designed to hide the private inputs from the values a proof opens. The component sizes never depend on the spend.
 
-The Rust circuit generates the Solidity verifier's constants and constraint program, so prover and verifier come from one source.
+The Rust circuit generates the Solidity verifier's constants and constraint program, so both use the same constraints.
 
 ## Profile
 
@@ -91,7 +91,7 @@ export async function checkSpend(prover: StarkProver, request: SpendRequest) {
   // Another recipient changes the public bytes, so the same proof is invalid.
   const public_inputs = { ...proof.public_inputs, withdraw_to: "0x00000000000000000000000000000000000000ee" as const };
   const redirected = await prover.verify({ ...proof, public_inputs, pi_bytes: encodeStarkPublic(public_inputs) });
-  return { preview, valid, redirectedValid: redirected.valid };
+  return { proof, preview, valid, redirectedValid: redirected.valid };
 }
 ```
 

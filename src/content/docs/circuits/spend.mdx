@@ -85,7 +85,7 @@ The public flag `authDone` picks who authorises the spend: the proof itself, or 
 | Circuit | Each input's owner is `H_owner` of its secret. The two inputs may have different owners, except in a public spend or one with a registered key | Both inputs have the same owner, and it equals the public `owner` |
 | Chamber | Does not check the caller | Requires `owner` to be `msg.sender`, or reverts with `only owner caller` |
 | Who can submit | Anyone, for example a relayer | Only the owner, as the caller |
-| What `owner` shows | Zero in a private spend built by the SDK or the `mist` CLI. The sender's MIST Address in a public spend | The wallet or contract address |
+| What `owner` shows | Zero in a private spend built by the SDK. The sender's MIST Address in a public spend | The wallet or contract address |
 
 Neither mode can spend the other's notes. A wallet-owned note cannot be spent with `authDone = true`, because nobody knows a secret that hashes to a padded address. A MIST Address note cannot be spent with `authDone = false`, because the Chamber compares `owner` with a 20-byte caller address.
 

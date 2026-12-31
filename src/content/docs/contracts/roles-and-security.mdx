@@ -35,7 +35,7 @@ The owner enables timelocks before any Reserve takes deposits. **Check `timelock
 The verifier decides which spends are valid, so replacing it is one of the two highest-impact actions in the protocol:
 
 1. The owner calls `proposeVerifier(verifier_)`. The address must have code. The Chamber stores it with its code hash and an eta 7 days out, and emits `VerifierUpdateProposed(verifier, codehash, eta)`. A new proposal replaces a pending one and restarts the delay.
-2. Users and monitors compare the code hash in the event with the one the owner publishes for the new verifier.
+2. Users and monitors compare the code hash in the event with the one the owner publishes for the new verifier. A match does not show that the code is safe.
 3. After the eta, the owner calls `executeVerifierUpdate()`. It reverts with `verifier timelock` before the eta and with `verifier code changed` if the code at the address no longer matches the hash. It emits `VerifierUpdated(verifier, codehash)`.
 
 `cancelVerifierUpdate()` drops a pending proposal and emits `VerifierUpdateCancelled`. The 7-day delay is longer than the 3-day maximum spend pause, so a guardian pause cannot cover the whole window of a queued change. A Reserve's maximum and fee still apply to withdrawals during it.
@@ -47,7 +47,7 @@ The code hash pins the verifier's own code, so the owner should propose only a v
 An upgrade replaces the Chamber's code while notes, nullifiers, trees and Reserves stay where they are. Upgrades follow the same timelock as the verifier:
 
 1. The owner calls `proposeUpgrade(implementation, data)`. The address must have code. The Chamber stores it with its code hash, the hash of `data` and an eta 7 days out, and emits `UpgradeProposed(implementation, codehash, dataHash, eta)`. A new proposal replaces a pending one and restarts the delay.
-2. Users and monitors compare the code hash and the data hash in the event with the ones the owner publishes.
+2. Users and monitors compare the code hash and the data hash in the event with the ones the owner publishes. A match does not show that the code is safe.
 3. After the eta, the owner calls `upgradeToAndCall(implementation, data)`. It reverts with `upgrade not proposed` for any other implementation, `upgrade timelock` before the eta, `implementation code changed` if the code no longer matches its hash, and `upgrade data changed` for any other call data. It emits `Upgraded(implementation)`.
 
 `cancelUpgrade()` drops a pending proposal and emits `UpgradeCancelled`.
@@ -75,7 +75,7 @@ Each row gives the worst case if that holder acts against users.
 
 | Holder | Worst case |
 | --- | --- |
-| Chamber owner | Proposes a verifier that accepts any proof, or an implementation that pays anyone. After 7 days it could authorise the withdrawal of every asset in every Reserve. The defence is the published code hash and the 7-day window, in which withdrawals still face each Reserve's maximum and fee and any spend pause. Before `enableTimelocks()` there is no window at all. The owner can also make itself guardian at once with `setGuardian` |
+| Chamber owner | Proposes a verifier that accepts any proof, or an implementation that pays anyone. After 7 days it could authorise the withdrawal of every asset in every Reserve. The defence is the 7-day window, in which withdrawals still face each Reserve's maximum and fee and any spend pause. A matching code hash shows only that the queued code is the code the owner announced. Before `enableTimelocks()` there is no window at all. The owner can also make itself guardian at once with `setGuardian` |
 | Guardian | Pauses deposits with no time limit. The owner replaces the guardian with `setGuardian`, then unpauses. Halts all spends, withdrawals included, for up to 3 days, and must then wait 7 days after that pause ends before the next |
 | Reserve admin | Raises the fee, up to 100%, at once. It applies to every later deposit and withdrawal, including withdrawals of notes already held. Turns registration on, which leaves holders without a registered key only public spends |
 | `USERS` | Removes a member, who is left with public spends until registered again. Any single `USERS` holder, a hot signing key included, can do it |
