@@ -38,7 +38,7 @@ The verifier decides which spends are valid, so replacing it is one of the two h
 2. Users and monitors compare the published code hash with a build of the expected verifier.
 3. After the eta, the owner calls `executeVerifierUpdate()`. It reverts with `verifier timelock` before the eta and with `verifier code changed` if the code at the address no longer matches the hash. It emits `VerifierUpdated(verifier, codehash)`.
 
-`cancelVerifierUpdate()` drops a pending proposal and emits `VerifierUpdateCancelled`. The 7-day delay is longer than the 3-day maximum spend pause, so a guardian pause cannot cover the whole window of a queued change, and users have time to exit first.
+`cancelVerifierUpdate()` drops a pending proposal and emits `VerifierUpdateCancelled`. The 7-day delay is longer than the 3-day maximum spend pause, so a guardian pause cannot cover the whole window of a queued change. A Reserve's maximum and fee still apply to withdrawals during it.
 
 The code hash pins the verifier's own code, so the owner should propose only a verifier with no storage and no calls whose target can change. `MistSpendVerifier` holds its profile, its modules' addresses and their code hashes as immutables, so its code hash covers all of them.
 
@@ -75,12 +75,12 @@ Each row gives the worst case if that holder acts against users.
 
 | Holder | Worst case |
 | --- | --- |
-| Chamber owner | Proposes a verifier that accepts any proof, or an implementation that pays anyone. After 7 days it could authorise the withdrawal of every asset in every Reserve. The defence is the published code hash and the 7-day window to exit; before `enableTimelocks()` there is no window at all. The owner can also make itself guardian at once with `setGuardian` |
+| Chamber owner | Proposes a verifier that accepts any proof, or an implementation that pays anyone. After 7 days it could authorise the withdrawal of every asset in every Reserve. The defence is the published code hash and the 7-day window, in which withdrawals still face each Reserve's maximum and fee and any spend pause. Before `enableTimelocks()` there is no window at all. The owner can also make itself guardian at once with `setGuardian` |
 | Guardian | Pauses deposits with no time limit. The owner replaces the guardian with `setGuardian`, then unpauses. Halts all spends, withdrawals included, for up to 3 days, and must then wait 7 days after that pause ends before the next |
 | Reserve admin | Raises the fee, up to 100%, at once. It applies to every later deposit and withdrawal, including withdrawals of notes already held. Turns registration on, which leaves holders without a registered key only public spends |
 | `USERS` | Removes a member, who is left with public spends until registered again. Any single `USERS` holder, a hot signing key included, can do it |
 | `METADATA` | Replaces the shared zkState root with each update. Proofs against the superseded root stay valid for 10 minutes |
-| `ASSETS` | Sets a low maximum, which limits how much each withdrawal can take. Lists an asset that charges outgoing fees, rebases downward, blocklists the Reserve or is upgradeable, which can leave notes that claim more than the Reserve holds |
+| `ASSETS` | A low maximum limits how much each withdrawal can take, at once and until it is raised. Lists an asset that charges outgoing fees, rebases downward, blocklists the Reserve or is upgradeable, which can leave notes that claim more than the Reserve holds |
 | Screener | Keeps deposits out of the tree. Cannot take them: a pending deposit returns to its depositor, and a rejected one to the `refundTo` the depositor chose |
 
 Further limits apply to every user:

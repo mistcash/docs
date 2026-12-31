@@ -38,7 +38,7 @@ function settle(uint256 nullifier1, RelayTerms calldata terms) external;
 `memo` is 32 bytes for the sender's own use, such as a wallet's note recovery data. The proof binds it and the router never reads it. The terms are public, so a sender encrypts anything private in it.
 
 - **`relay`** submits the spend to the Chamber, pays `relayerFee` to `relayer` and sends the rest of what arrived to `recipient`. What arrives is the withdrawal less the Reserve's fee.
-- **`settle`** pays out a spend that reached the router without `relay`, for example a copy of a pending `relay` sent straight to the Chamber. The router [records](/contracts/chamber/#withdrawal-hook) every arrival under the spend's `nullifier1`, and anyone can settle it. `pending(nullifier1)` reads the record.
+- **`settle`** pays out a spend that reached the router without `relay`, for example a copy of a pending `relay` sent straight to the Chamber. The router [records](/contracts/chamber/#withdrawal-hook) every arrival under the spend's `nullifier1`, and anyone can settle it. `pending(nullifier1)` reads the record. `settle` needs the exact terms, so keep them until the router has paid.
 
 Either way the payout follows the terms the proof bound, whoever calls.
 
@@ -47,7 +47,7 @@ Either way the payout follows the terms the proof bound, whoever calls.
 | Less than `relayerFee` arrived | Reverts with `FeeAboveReceived`, and the notes stay unspent | Pays the relayer what arrived |
 | A remainder is due and `recipient` is zero | Reverts with `ZeroRecipient` | Pays the relayer the remainder |
 
-For a private payment, `relayerFee` is the whole of what arrives and `recipient` can be zero.
+For a private payment, `relayerFee` is the whole of what arrives and `recipient` can be zero. The withdrawal that pays it shows the payment's asset and Reserve.
 
 | Error | Cause |
 | --- | --- |

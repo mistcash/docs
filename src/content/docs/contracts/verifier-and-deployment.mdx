@@ -85,7 +85,7 @@ The development Reserve has a mock asset, no screener and the deployer as admin.
 
 ## After deployment
 
-1. **Ownership.** If the script queued a transfer, the owner calls `acceptOwnership()`. Otherwise the Chamber already has its final owner.
+1. **Ownership.** If the script queued a transfer, the owner calls `acceptOwnership()`. Otherwise the Chamber already has its final owner. If the script nominated the owner as the cash-like pool's admin, the owner also calls `acceptAdmin()` on the pool.
 2. **Guardian.** If none was named at construction, the owner calls `setGuardian`.
 3. **Timelocks.** Once the verifier and implementation are final, the owner calls `enableTimelocks()`, before any Reserve takes deposits. The call cannot be undone.
 4. **Reserves.** The owner calls `registerReserve(admin, keyHash, keyInputPoint, registrationRequired)` for each Reserve, naming a Safe as admin.
