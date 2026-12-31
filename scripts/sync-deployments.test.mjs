@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const SCRIPT = fileURLToPath(new URL("./sync-deployments.mjs", import.meta.url));
-const COMMITTED = JSON.parse(readFileSync(new URL("../src/data/deployments.json", import.meta.url), "utf8"));
+const COMMITTED = JSON.parse(readFileSync(new URL("../src/data/stark-deployments.json", import.meta.url), "utf8"));
 const [CHAIN] = Object.keys(COMMITTED);
 
 /** Run `--check` against a core checkout that publishes `books`. */

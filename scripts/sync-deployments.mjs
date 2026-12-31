@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Generates src/data/deployments.json, the address books the site
+// Generates src/data/stark-deployments.json, the address books the site
 // renders, from the books core publishes in deployments/stark/<chainId>.json.
 // Usage: npm run deployments          (regenerate)
 //        npm run deployments:check    (exit 1 if the committed file is stale)
@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const BOOKS = join(resolve(ROOT, process.env.MIST_CORE ?? "../core"), "deployments/stark");
-const OUT = join(ROOT, "src/data/deployments.json");
+const OUT = join(ROOT, "src/data/stark-deployments.json");
 
 const CONTRACTS = [
   "chamber", "verifier", "registrar", "reserve", "token", "defaultReserve",

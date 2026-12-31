@@ -32,7 +32,7 @@ npm run dev        # local dev server with HMR
 - `src/content/docs/contracts/` — Chamber, Reserve, registrar, helpers, trees and roots, verifier, deployment
 - `src/content/docs/sdk/` — `@mistcash/sdk` install, quick start, notes, deposits, transfers, Reserve administration, errors
 - `src/content/docs/guides/` — how-to guides, such as the relay middleware
-- `src/data/deployments.json` — generated address books on the Deployments page
+- `src/data/stark-deployments.json` — generated address books on the Deployments page
 - `scripts/copy-rules.mjs` — prose linter enforced by CI
 
 To move the samples to another SDK commit, change the `@mistcash/sdk` URL in `package.json`, run `npm install` and `npm run samples`, and fix the pages it names.
