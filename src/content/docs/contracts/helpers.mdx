@@ -9,7 +9,7 @@ Two contracts build on the Chamber's public functions. Neither has any power ove
 
 ## RelayRouter
 
-[`RelayRouter`](https://github.com/mistcash/core/blob/2d6d4929db9ebdd3d9e3dadf65bb20fd77415621/contracts/src/RelayRouter.sol) lets a relayer submit a spend for its sender and take its fee from the spend's own withdrawal. One router serves one Chamber. The spend sets three public inputs:
+`RelayRouter` lets a relayer submit a spend for its sender and take its fee from the spend's own withdrawal. One router serves one Chamber. The spend sets three public inputs:
 
 | Input | Value |
 | --- | --- |
@@ -59,11 +59,11 @@ For a private payment, `relayerFee` is the whole of what arrives and `recipient`
 | `NothingPending()` | `settle` for a nullifier with no unsettled arrival |
 | `NotChamber()` | `mistInput` called by any address but the Chamber |
 
-The router emits `Relayed(nullifier1, relayer, asset, received, relayerFee)` for each payout. Deploy one with `script/DeployRelayRouter.s.sol`, which reads `PRIVATE_KEY` and `CHAMBER`. [Relay middleware](/guides/relay-middleware/) builds a relayed spend with the SDK.
+The router emits `Relayed(nullifier1, relayer, asset, received, relayerFee)` for each payout. The SDK exports its ABI as `starkRelayRouterAbi`. [Relay middleware](/guides/relay-middleware/) builds a relayed spend with the SDK.
 
 ## EthDepositor
 
-[`EthDepositor`](https://github.com/mistcash/core/blob/2d6d4929db9ebdd3d9e3dadf65bb20fd77415621/contracts/src/EthDepositor.sol) deposits the chain's native currency in one transaction:
+`EthDepositor` deposits the chain's native currency in one transaction:
 
 ```solidity
 function depositETH(address reserve, uint256 ownerCommitment)
@@ -78,4 +78,4 @@ It wraps `msg.value` into WETH, approves the Reserve and calls `Chamber.deposit`
 | `EthDepositor: screened reserve` | The Reserve has a screener. The Chamber would record the helper as the depositor of a queued deposit |
 | `EthDepositor: leftover` | The call would leave WETH or native currency in the helper |
 
-One instance serves one Chamber and one WETH contract. Deploy it with `script/DeployEthDepositor.s.sol`, which reads `PRIVATE_KEY`, `CHAMBER` and `WETH`.
+One instance serves one Chamber and one WETH contract.

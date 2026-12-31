@@ -122,10 +122,6 @@ A Reserve's role holders act on the Reserve, and the Reserve pushes the result t
 
 </Steps>
 
-## Toolchain
-
-`foundry.toml` pins solc 0.8.35, the Paris EVM target and 200 optimizer runs, and the deployed sources pin `pragma solidity 0.8.35`. The Paris target has no `PUSH0`. The files in `src/verifier/spend` are generated from the Rust circuit.
-
 ## Detailed pages
 
 <RuledIndex
@@ -137,11 +133,13 @@ A Reserve's role holders act on the Reserve, and the Reserve pushes the result t
     { href: "/contracts/helpers/", title: "Helper contracts", body: "RelayRouter pays relayers from a withdrawal. EthDepositor wraps and deposits native currency." },
     { href: "/contracts/roles-and-security/", title: "Roles and security", body: "Every privileged role, the timelocks, the guardian pauses and the trust each carries." },
     { href: "/contracts/events-and-errors/", title: "Events and errors", body: "Every event with its parameters, what to monitor, and the revert reasons an integrator meets." },
-    { href: "/contracts/verifier-and-deployment/", title: "Verifier and deployment", body: "The verifier's profile and modules, how it is replaced, and what Deploy.s.sol deploys and checks." },
+    { href: "/contracts/verifier-and-deployment/", title: "Verifier and deployment", body: "The verifier's profile and modules, how it is replaced, and how a deployment is set up." },
     { href: "/contracts/deployments/", title: "Deployments", body: "The published addresses." },
   ]}
 />
 
-## Source
+## ABIs
 
-The contracts are in [`contracts/src`](https://github.com/mistcash/core/tree/2d6d4929db9ebdd3d9e3dadf65bb20fd77415621/contracts/src) of core.
+`@mistcash/sdk/abi` exports the ABIs, typed for viem: `starkChamberAbi`, `starkReserveAbi`, `starkFeeVaultAbi`, `starkMistSpendVerifierAbi` and `starkRelayRouterAbi`. The [registrar](/contracts/registrar/) page gives the registrar's functions.
+
+The contracts are compiled with solc 0.8.35 for the Paris EVM target, with 200 optimizer runs.

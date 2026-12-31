@@ -35,7 +35,7 @@ The owner enables timelocks before any Reserve takes deposits. **Check `timelock
 The verifier decides which spends are valid, so replacing it is one of the two highest-impact actions in the protocol:
 
 1. The owner calls `proposeVerifier(verifier_)`. The address must have code. The Chamber stores it with its code hash and an eta 7 days out, and emits `VerifierUpdateProposed(verifier, codehash, eta)`. A new proposal replaces a pending one and restarts the delay.
-2. Users and monitors compare the published code hash with a build of the expected verifier.
+2. Users and monitors compare the code hash in the event with the one the owner publishes for the new verifier.
 3. After the eta, the owner calls `executeVerifierUpdate()`. It reverts with `verifier timelock` before the eta and with `verifier code changed` if the code at the address no longer matches the hash. It emits `VerifierUpdated(verifier, codehash)`.
 
 `cancelVerifierUpdate()` drops a pending proposal and emits `VerifierUpdateCancelled`. The 7-day delay is longer than the 3-day maximum spend pause, so a guardian pause cannot cover the whole window of a queued change. A Reserve's maximum and fee still apply to withdrawals during it.
@@ -47,7 +47,7 @@ The code hash pins the verifier's own code, so the owner should propose only a v
 An upgrade replaces the Chamber's code while notes, nullifiers, trees and Reserves stay where they are. Upgrades follow the same timelock as the verifier:
 
 1. The owner calls `proposeUpgrade(implementation, data)`. The address must have code. The Chamber stores it with its code hash, the hash of `data` and an eta 7 days out, and emits `UpgradeProposed(implementation, codehash, dataHash, eta)`. A new proposal replaces a pending one and restarts the delay.
-2. Users and monitors compare the code hash with a build of the expected implementation, and check the call data.
+2. Users and monitors compare the code hash and the data hash in the event with the ones the owner publishes.
 3. After the eta, the owner calls `upgradeToAndCall(implementation, data)`. It reverts with `upgrade not proposed` for any other implementation, `upgrade timelock` before the eta, `implementation code changed` if the code no longer matches its hash, and `upgrade data changed` for any other call data. It emits `Upgraded(implementation)`.
 
 `cancelUpgrade()` drops a pending proposal and emits `UpgradeCancelled`.

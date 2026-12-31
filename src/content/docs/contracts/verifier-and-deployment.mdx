@@ -1,11 +1,11 @@
 ---
 title: Verifier and deployment
-description: "MistSpendVerifier's profile and pinned modules, how to identify and replace a verifier, and what Deploy.s.sol deploys, checks and configures, with the steps that follow a deployment."
+description: "MistSpendVerifier's profile and pinned modules, how to identify and replace a verifier, and how a deployment is set up and configured."
 sidebar:
   order: 9
 ---
 
-`MistSpendVerifier` checks every spend proof for a Chamber. `script/Deploy.s.sol` deploys it with the Chamber, the registrar and the fee vault, and the rest of a deployment is configuration by the owner and each Reserve's admin.
+`MistSpendVerifier` checks every spend proof for a Chamber. A deployment is the verifier, the Chamber, the registrar and the fee vault, then configuration by the owner and each Reserve's admin.
 
 ## MistSpendVerifier
 
@@ -34,58 +34,31 @@ The constructor refuses a module without code, a profile whose estimate is below
 
 ### Identify a verifier
 
-The runtime code hash identifies a verifier in full, because every profile field and module is an immutable. `configId()` and `profile()` are what the contract says about itself: a match shows that a prover and a verifier use the same parameters, and does not authenticate the code. The deploy script compares the code of the verifier and its modules with the local build.
+The runtime code hash identifies a verifier in full, because every profile field and module is an immutable. `configId()` and `profile()` are what the contract says about itself: a match shows that a prover and a verifier use the same parameters, and does not authenticate the code.
 
 ### Replacing it
 
 A Chamber keeps its address, notes and Reserves when its verifier changes. Unspent proofs of the previous verifier stop verifying, so every prover switches with it.
 
-- **Before timelocks are enabled.** `script/UpdateVerifier.s.sol` deploys the new verifier, reuses each module whose code matches and calls `setVerifier`. It reads `PRIVATE_KEY`, which must be the owner's, `CHAMBER` and `SPEND_PROFILE`.
+- **Before timelocks are enabled.** The owner calls `setVerifier(newVerifier)`, and it is live at once.
 - **After.** The owner deploys the verifier, calls `proposeVerifier(newVerifier)` and publishes the code hash from `VerifierUpdateProposed`. After 7 days the owner calls `executeVerifierUpdate()`, which checks the code hash again. See [Roles and security](/contracts/roles-and-security/#verifier-timelock).
 
-## Deploy.s.sol
+## How a deployment is set up
 
-The script reads its settings from the environment:
+1. The three modules, then `MistSpendVerifier` with the `P100` profile.
+2. The `Chamber` implementation, then the ERC-1967 proxy, which is the Chamber. The proxy is initialised in the same transaction with the owner, the verifier and the guardian.
+3. `ManagerSigRegistrar`, one for every Reserve.
+4. `FeeVault`, owned by the Chamber owner.
 
-| Variable | Default | Meaning |
-| --- | --- | --- |
-| `PRIVATE_KEY` | Required | The deployer's key |
-| `SPEND_PROFILE` | `P100` on chain 31337, required elsewhere | The verifier's profile |
-| `VERIFIER` | Unset | A deployed verifier to use. When unset, the script deploys the modules and a verifier |
-| `CHAMBER_OWNER` | Zero | The owner, a Safe. Required outside the development chains |
-| `GUARDIAN` | Zero | The guardian, passed to `Chamber.initialize`. Required outside the development chains |
-| `DEV_FIXTURES` | `false` | Deploy a development Reserve, a mock asset and one registered user |
-| `USER_KEY_EXCHANGE` | 0 | The development user's `ukx`. Required with `DEV_FIXTURES` |
-| `USDC`, `USDT`, `WETH` | Zero | The cash-like pool's assets. With `DEV_FIXTURES`, a mock replaces each one left unset; without it, the pool skips them |
+Before the first transaction, the deployment checks that the verifier and its modules run the expected code under the expected profile, and that the BLAKE2b precompile at `0x09` works.
 
-`isTestChain(chainId)` is true for chain IDs 31337, 11155111, 14853 and 296, the development chains. Every other chain is treated as production, and there the script:
+A deployment for real funds also requires a guardian and a Chamber owner that is a multisig with a threshold of at least 2 and is not the deployer. The Chamber is therefore owned by its Safe from its first block, and the deployer key never holds any power over it.
 
-- requires a verifier whose `configId()` is the named profile's;
-- refuses `DEV_FIXTURES` and the fixture key exchange `0x6b6579`;
-- requires `CHAMBER_OWNER` to be set, to differ from the deployer, and to be a multisig: a contract whose `getThreshold()` returns at least 2;
-- requires `GUARDIAN` to be set.
-
-On every chain it checks the verifier's profile, compares the verifier and module code with the local build, and checks the BLAKE2b precompile at `0x09` before it broadcasts anything. It then deploys, in order:
-
-1. `StwoFriModule`, `StwoPcsModule`, `SpendAirModule` and `MistSpendVerifier`, unless `VERIFIER` names a deployed one.
-2. `new Chamber()`, the implementation, then `new ERC1967Proxy(implementation, initialize(initialOwner, verifier, GUARDIAN))`, the Chamber. `initialOwner` is `CHAMBER_OWNER`, unless `DEV_FIXTURES` is set or no owner is named, in which case it is the deployer.
-3. `new ManagerSigRegistrar()`.
-4. `new FeeVault(owner)`, owned by `CHAMBER_OWNER`, or by the deployer if no owner is named.
-5. With `DEV_FIXTURES`: a mock ERC-20, `registerReserve(deployer, 789, 987, true)`, `setAssetMinDeposit(asset, 1)`, a `USERS` grant to the registrar, and the deployer's registration, signed with a deadline one hour out.
-6. Only if `initialOwner` is the deployer: the cash-like pool, `registerReserve(deployer, 0, 0, false)`. It has registration off and no screener. Each deposit and withdrawal is capped at 500 USDC, 500 USDT or 2 WETH and pays a 0.3% fee. A named `CHAMBER_OWNER` that differs from the deployer is nominated as its admin with `transferAdmin`.
-7. `chamber.transferOwnership(CHAMBER_OWNER)`, only if `CHAMBER_OWNER` is named and differs from `initialOwner`. Timelocks are still off, so the owner can call `acceptOwnership()` at once.
-
-Outside the development chains the Chamber is therefore built owned by its Safe, with its guardian in place, and the deployer key never holds any power over it. The script writes the address book to `deployments/<chainId>.json`, with every address, the verifier's profile and modules, and the linked `ReserveDeployer` library. [Deployments](/contracts/deployments/) lists the published books.
-
-`RelayRouter` and `EthDepositor` have [their own scripts](/contracts/helpers/).
-
-:::caution[Development fixtures are not for real funds]
-The development Reserve has a mock asset, no screener and the deployer as admin. The fixture key exchange `0x6b6579` is public, so anyone can decrypt that user's messages.
-:::
+A deployment for development adds the cash-like pool and a development Reserve with a mock asset, as [Deployments](/contracts/deployments/#the-reserves) lists. The deployer creates them, then hands the Chamber and the pool to the named owner.
 
 ## After deployment
 
-1. **Ownership.** If the script queued a transfer, the owner calls `acceptOwnership()`. Otherwise the Chamber already has its final owner. If the script nominated the owner as the cash-like pool's admin, the owner also calls `acceptAdmin()` on the pool.
+1. **Ownership.** If the deployer queued a transfer, the owner calls `acceptOwnership()`. Otherwise the Chamber already has its final owner. If the deployer nominated the owner as the cash-like pool's admin, the owner also calls `acceptAdmin()` on the pool.
 2. **Guardian.** If none was named at construction, the owner calls `setGuardian`.
 3. **Timelocks.** Once the verifier and implementation are final, the owner calls `enableTimelocks()`, before any Reserve takes deposits. The call cannot be undone.
 4. **Reserves.** The owner calls `registerReserve(admin, keyHash, keyInputPoint, registrationRequired)` for each Reserve, naming a Safe as admin.

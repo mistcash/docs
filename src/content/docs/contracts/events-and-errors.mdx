@@ -105,7 +105,7 @@ A successful `registerUser` emits nothing of its own; the Reserve's `UserRegiste
 
 An operator watching a deployment should do the following:
 
-- Compare the code hashes in `VerifierUpdateProposed` and `UpgradeProposed` with the expected builds, and check that `TimelocksEnabled` was emitted.
+- Compare the code hashes in `VerifierUpdateProposed` and `UpgradeProposed` with the ones the owner publishes, and check that `TimelocksEnabled` was emitted.
 - Watch `SpendsPaused`, `InflowsPaused`, `OwnershipTransferQueued` and `TxTreeOpened`.
 - Watch `ZkStateRootUpdated` and `ZkStateHistoryRetired`, which decide how long a proof in flight stays valid.
 - Watch each Reserve's `AdminTransferStarted`, `PermissionGranted`, `RegistrationRequiredSet`, `FeeSet`, `FeeVaultSet` and `AssetMaxAmountSet`.
