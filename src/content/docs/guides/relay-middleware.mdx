@@ -68,7 +68,7 @@ The sender stores `kept` and `terms`, then hands `call`, the transaction's `to` 
 ### If the relay does not land
 
 - **The Reserve's fee changed.** A private payment reverts, and the sender proves again. A withdrawal still pays the relayer in full while enough arrives, and the recipient bears the difference.
-- **The relayer never sends it, or reports an error.** The proof stays usable until its notes are spent, so it can still settle later. The sender can prove a spend of the same notes for another relayer: the notes' nullifiers let only one of the two through. The new proof needs a new [message key](/sdk/transfers/#choose-a-mode).
+- **The relayer never sends it, or reports an error.** The proof can still settle later, so treat it as live until its notes are spent. The sender can prove a spend of the same notes for another relayer: the notes' nullifiers let only one of the two through. The new proof needs a new [message key](/sdk/transfers/#choose-a-mode).
 - **Someone sends the proof straight to the Chamber.** The router holds the withdrawal under the spend's `nullifier1` until anyone calls `settle(nullifier1, terms)`, which pays the same relayer and recipient.
 
 Keep the change note and `terms` of every attempt until the notes are spent and the router has paid out.
