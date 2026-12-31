@@ -30,7 +30,7 @@ npm run dev        # local dev server with HMR
 - `src/content/docs/architecture.mdx`, `how-it-works.mdx` — protocol overview
 - `src/content/docs/circuits/` — the spend statement, public inputs, hashes, Merkle trees, Reserve messaging, the STARK proof
 - `src/content/docs/contracts/` — Chamber, Reserve, registrar, helpers, trees and roots, verifier, deployment
-- `src/content/docs/sdk/` — `@mistcash/sdk` install, quick start, notes, deposits, transfers, Reserve administration, errors
+- `src/content/docs/sdk/` — `@mistcash/sdk` install, quick start, local devnet, notes, deposits, transfers, Reserve administration, errors
 - `src/content/docs/guides/` — how-to guides, such as the relay middleware
 - `src/data/stark-deployments.json` — generated address books on the Deployments page
 - `scripts/copy-rules.mjs` — prose linter enforced by CI

@@ -1,38 +1,23 @@
 ---
 title: Install and load
-description: "Build @mistcash/sdk from its GitHub repository, add it to a project, load the prover in Node or a browser, request WebGPU, and check the P100 profile."
+description: "Install @mistcash/sdk from npm, load the prover in Node or a browser, request WebGPU, and check the P100 profile."
 sidebar:
   order: 1
 ---
 
-These pages describe version 0.8.0.
+These pages describe version 0.8.0 of [`@mistcash/sdk`](https://www.npmjs.com/package/@mistcash/sdk).
 
-## Build the SDK
+## Install the package
 
-The SDK builds from its [GitHub repository](https://github.com/mistcash/sdk), with Node 22.12 or later:
+The SDK runs on Node 22.12 or later and in browsers. Add it to a project with [viem](https://viem.sh):
 
 ```sh
-git clone https://github.com/mistcash/sdk.git
-cd sdk
-npm ci
-npm run build
+npm install @mistcash/sdk viem
 ```
 
-Add the checkout to a project beside it, with `viem`:
+The package holds the prover, the contract ABIs, the address books and a [local devnet](/sdk/local-devnet/) with every MIST contract. It is an ES module, so a Node project needs `"type": "module"` in its `package.json`.
 
-```json
-{
-  "type": "module",
-  "dependencies": {
-    "@mistcash/sdk": "file:../sdk",
-    "viem": "^2.57.11"
-  }
-}
-```
-
-Put `install-links=true` in the project's `.npmrc`, so npm copies the package instead of linking it and bundlers find it inside `node_modules`. Run `npm install`. After rebuilding the SDK, run `npm ci` in the project to refresh the copy.
-
-The repository's [examples](https://github.com/mistcash/sdk/tree/main/examples) are set up this way for Node, Next.js and Vite.
+The SDK's repository has [examples](https://github.com/mistcash/sdk/tree/main/examples) for Node, Next.js and Vite.
 
 ## Load the prover
 

@@ -1,30 +1,37 @@
 ---
 title: Quick start
-description: "Register two members, deposit, pay privately, withdraw and read the audit messages with @mistcash/sdk, in one Node script against a local chain."
+description: "Register two members, deposit, pay privately, withdraw and read the audit messages with @mistcash/sdk, in one Node script against the local devnet."
 sidebar:
   order: 2
 ---
 
-This page walks through a payment in one Node script on a local chain. The SDK repository ships a longer version with a deposit screener, [`examples/node`](https://github.com/mistcash/sdk/tree/main/examples/node).
+This page walks through a payment in one Node script on the [local devnet](/sdk/local-devnet/) that comes with the SDK. The SDK repository has a longer version with a deposit screener, [`examples/node`](https://github.com/mistcash/sdk/tree/main/examples/node).
 
 ## Before running
 
-1. Install Node 22.12 or later and [Foundry](https://getfoundry.sh) v1.8.1, which provides Anvil, the local chain.
-2. [Build the SDK](/sdk/install/#build-the-sdk).
-3. In the SDK's `examples/node`, start the chain. The command starts Anvil from a saved deployment of every contract, prints a run directory and keeps running until Ctrl-C.
+1. Install Node 22.12 or later and [Foundry](https://getfoundry.sh) v1.8.1, which provides Anvil.
+2. Create a project:
 
    ```sh
-   npm install
-   npm run chain
+   mkdir mist-quick-start && cd mist-quick-start
+   npm init -y
+   npm pkg set type=module
+   npm install @mistcash/sdk viem tsx
    ```
 
-4. Save the script below as `quick-start.ts` in `examples/node`. In a second terminal, run it there with the run directory of a freshly started chain:
+3. Start the devnet. It prints a run directory and keeps running until Ctrl-C.
+
+   ```sh
+   npx -p @mistcash/sdk mist-devnet
+   ```
+
+4. Save the script below as `quick-start.ts`. In a second terminal, run it in the project with the run directory of a freshly started devnet:
 
    ```sh
    npx tsx quick-start.ts /path/to/the/run/directory
    ```
 
-The run directory holds the chain's URL, `book.json`, the address book, and `keys/`, Anvil's public development keys. Never send real funds to those accounts.
+The [run directory](/sdk/local-devnet/#the-run-directory) holds the chain's URL, the address book and Anvil's public development keys. Never send real funds to those accounts.
 
 ## The script
 
