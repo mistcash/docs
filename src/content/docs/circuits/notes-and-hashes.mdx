@@ -86,6 +86,6 @@ Each tag starts BLAKE2b from a different state, which keeps the uses apart. The 
 
 ### On-chain
 
-[`MistHash.sol`](https://github.com/mistcash/core/blob/363406adddb3e1d9783826b936b64b494c4f5ea2/contracts/lib/MistHash.sol) computes each hash with one call to the EIP-152 precompile at `0x09`. `Chamber.initialize` reverts with `Blake2bUnavailable` unless the precompile returns a known answer, so a Chamber runs only on a chain that has it.
+[`MistHash.sol`](https://github.com/mistcash/core/blob/2d6d4929db9ebdd3d9e3dadf65bb20fd77415621/contracts/lib/MistHash.sol) computes each hash with one call to the EIP-152 precompile at `0x09`. `Chamber.initialize` reverts with `Blake2bUnavailable` unless the precompile returns a known answer, so a Chamber runs only on a chain that has it.
 
-The shared [hash vectors](https://github.com/mistcash/core/blob/363406adddb3e1d9783826b936b64b494c4f5ea2/testdata/stwo/hash_vectors.json) and [protocol vectors](https://github.com/mistcash/core/blob/363406adddb3e1d9783826b936b64b494c4f5ea2/testdata/stwo/protocol_vectors.json) let another implementation check its results.
+The shared [hash vectors](https://github.com/mistcash/core/blob/2d6d4929db9ebdd3d9e3dadf65bb20fd77415621/testdata/stwo/hash_vectors.json) and [protocol vectors](https://github.com/mistcash/core/blob/2d6d4929db9ebdd3d9e3dadf65bb20fd77415621/testdata/stwo/protocol_vectors.json) let another implementation check its results.

@@ -42,7 +42,7 @@ struct SpendInputs {
 
 ## Encoding
 
-[`SpendInputsCodec.encode`](https://github.com/mistcash/core/blob/363406adddb3e1d9783826b936b64b494c4f5ea2/contracts/lib/SpendInputs.sol) writes the struct and the auditor data in this order. The Rust [encoder](https://github.com/mistcash/core/blob/363406adddb3e1d9783826b936b64b494c4f5ea2/stwo-circuits/crates/mist-protocol/src/public_inputs.rs) and the SDK's `encodeStarkPublic` write the same bytes.
+[`SpendInputsCodec.encode`](https://github.com/mistcash/core/blob/2d6d4929db9ebdd3d9e3dadf65bb20fd77415621/contracts/lib/SpendInputs.sol) writes the struct and the auditor data in this order. The Rust [encoder](https://github.com/mistcash/core/blob/2d6d4929db9ebdd3d9e3dadf65bb20fd77415621/stwo-circuits/crates/mist-protocol/src/public_inputs.rs) and the SDK's `encodeStarkPublic` write the same bytes.
 
 | Byte offset | Encoding |
 | --- | --- |
