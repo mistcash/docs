@@ -12,7 +12,7 @@ Two things tie the spend to the middleware:
 - **The proof.** It binds `withdrawTo`, the middleware's address, and `txPayload`, a hash of the terms. Nobody can change either after proving.
 - **The hook.** The Chamber calls `mistInput` on the middleware as part of the spend. If the hook reverts, the whole spend reverts and the notes stay unspent.
 
-Core ships a middleware for relaying, [`RelayRouter`](/contracts/helpers/#relayrouter), and the SDK builds spends for it. To add other rules, [write a middleware](#write-a-middleware).
+MIST has a middleware for relaying, [`RelayRouter`](/contracts/helpers/#relayrouter), and the SDK builds spends for it. To add other rules, [write a middleware](#write-a-middleware).
 
 ## Relay a spend with the SDK
 

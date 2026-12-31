@@ -11,16 +11,16 @@ Reserves hold the funds, each under its own rules. One Chamber keeps the record 
 
 ## Components
 
-| Component | Role | File |
-| --- | --- | --- |
-| Chamber | The state engine: verifies each spend's proof and applies it, and keeps the transactions trees, the spent nullifiers, the zkState tree and the Reserve registry. Never holds assets | `Chamber.sol` |
-| Reserve | Holds the assets of the notes in its custody under one compliance rule set, keeps its registered users and its admin's permissions, and moves assets only when the Chamber asks | `Reserve.sol` |
-| MistSpendVerifier | Checks a STARK spend proof against its 568 public bytes. Calls three modules, each pinned by address and code hash | `MistSpendVerifier.sol` |
-| ManagerSigRegistrar | The registrar. Adds a user to a Reserve on the EIP-712 signature of a holder of its `USERS` permission | `ManagerSigRegistrar.sol` |
-| Spend circuit | The one circuit. Every spend is a proof of it | `spend.rs` |
-| Middleware | A contract that owns notes or receives withdrawals and adds its own rules. `RelayRouter`, which pays relayers, is one | `RelayRouter.sol` |
+| Component | Role |
+| --- | --- |
+| Chamber | The state engine: verifies each spend's proof and applies it, and keeps the transactions trees, the spent nullifiers, the zkState tree and the Reserve registry. Never holds assets |
+| Reserve | Holds the assets of the notes in its custody under one compliance rule set, keeps its registered users and its admin's permissions, and moves assets only when the Chamber asks |
+| MistSpendVerifier | Checks a STARK spend proof against its 568 public bytes. Calls three modules, each pinned by address and code hash |
+| ManagerSigRegistrar | The registrar. Adds a user to a Reserve on the EIP-712 signature of a holder of its `USERS` permission |
+| Spend circuit | The one circuit. Every spend is a proof of it |
+| Middleware | A contract that owns notes or receives withdrawals and adds its own rules. `RelayRouter`, which pays relayers, is one |
 
-The contracts are in [`contracts/src`](https://github.com/mistcash/core/tree/2d6d4929db9ebdd3d9e3dadf65bb20fd77415621/contracts/src) of core and the circuit and prover in [`stwo-circuits`](https://github.com/mistcash/core/tree/2d6d4929db9ebdd3d9e3dadf65bb20fd77415621/stwo-circuits). [Contracts](/contracts/) and [Circuits](/circuits/) cover each in turn.
+[Contracts](/contracts/) and [Circuits](/circuits/) cover each in turn.
 
 ## Separate custody
 
@@ -87,9 +87,6 @@ The spend circuit does no elliptic-curve operations, and no MIST protocol key li
 - There is no solvency ledger. The circuit's conservation rule and each Reserve's own balance bound what can leave, and a Reserve must list only plain assets: never rebasing, fee-on-transfer, blocklisting or upgradeable ones.
 - The contracts need the BLAKE2b precompile at `0x09`. A Chamber cannot be initialised on a chain without it.
 
-## Where the code lives
+## The SDK
 
-| Repository | Contents |
-| --- | --- |
-| [mistcash/core](https://github.com/mistcash/core) | The spend circuit and prover in Rust, and the Solidity contracts built with Foundry |
-| [mistcash/sdk](https://github.com/mistcash/sdk) | `@mistcash/sdk`, the TypeScript SDK, with the prover built to WebAssembly |
+[`@mistcash/sdk`](https://github.com/mistcash/sdk) holds the prover, built to WebAssembly, the contract ABIs and the address books. [SDK](/sdk/) covers its use.
