@@ -71,9 +71,9 @@ A new spend pause can start only 7 days after the previous one ended. Ending a p
 
 ## Trust assumptions
 
-Each row gives the worst case if that holder acts against users.
+Each row says how that holder can act against users.
 
-| Holder | Worst case |
+| Holder | What it can do |
 | --- | --- |
 | Chamber owner | Proposes a verifier that accepts any proof, or an implementation that pays anyone. After 7 days it could authorise the withdrawal of every asset in every Reserve. The defence is the 7-day window, in which withdrawals still face each Reserve's maximum and fee and any spend pause. A matching code hash shows only that the queued code is the code the owner announced. Before `enableTimelocks()` there is no window at all. The owner can also make itself guardian at once with `setGuardian` |
 | Guardian | Pauses deposits with no time limit. The owner replaces the guardian with `setGuardian`, then unpauses. Halts all spends, withdrawals included, for up to 3 days, and must then wait 7 days after that pause ends before the next |
