@@ -1,13 +1,11 @@
 ---
 title: Events and errors
-description: "Every event the Chamber, Reserve, FeeVault and ManagerSigRegistrar emit, with parameters and when each fires, and the revert reasons an integrator meets."
+description: "Every event the Chamber, Reserve, FeeVault, ManagerSigRegistrar and RelayRouter emit, with parameters and when each fires, and the revert reasons an integrator meets."
 sidebar:
-  order: 7
+  order: 8
 ---
 
-These events and reverts cover Groth16. On STwo, the `stateRoot` of `ReserveRegistered` and `ReserveConfigUpdated` is the users root the Reserve's leaf commits to. See [policy changes](/circuits/stark-spends/#policy-changes-and-roots) for its values and [auditor data](/circuits/stark-spends/#public-input-encoding) for `PublicTransfer` and `PrivateTransfer`.
-
-An indexer can rebuild the record from events for notes, deposit decisions, registry changes and governance actions. Reverts use plain strings, except in the generated verifier and inherited OpenZeppelin code, which use custom errors.
+An indexer can rebuild the record from events for notes, deposit decisions, registry changes and governance actions. The Chamber, Reserve, registrar and fee vault revert with plain strings. The verifier, the hash and encoding libraries, `RelayRouter` and inherited OpenZeppelin code use custom errors.
 
 ## Chamber events
 
@@ -17,9 +15,10 @@ An indexer can rebuild the record from events for notes, deposit decisions, regi
 | --- | --- |
 | `NoteAppended(uint256 indexed index, uint256 indexed note, uint256 root)` | Any note joins a transactions tree. `index` is global, `root` is the new root of that note's tree |
 | `TxTreeOpened(uint256 indexed treeId, uint256 firstIndex)` | A full tree rolls over and tree `treeId` takes its first leaf. Not emitted for tree 0 |
-| `PrivateTransfer(uint256 indexed privateTxKey, uint256 newNote1, uint256 newNote2, uint256[] commitments)` | A spend publishes commitments. `commitments` is the full six-element preimage |
+| `PrivateTransfer(uint256 indexed privateTxKey, uint256 newNote1, uint256 newNote2, bytes auditorData)` | A private spend settles. `auditorData` is the 216 bytes the proof bound: the identifier and the encrypted message |
+| `PublicTransfer(uint256 indexed owner, uint256 newNote1, uint256 newNote2, bytes plaintext)` | A public spend settles. `owner` is the sender and `plaintext` the 184-byte [message](/circuits/public-inputs/#auditor-data) |
 
-A spend with no commitments emits only its two `NoteAppended` events. Nullifiers are not emitted; they are in `handleZkp`'s calldata and readable with `nullified`.
+Every spend emits one of the two transfer events and two `NoteAppended`. Nullifiers are not emitted; they are in `handleZkp`'s calldata and readable with `nullified`.
 
 ### Deposits
 
@@ -28,7 +27,7 @@ A spend with no commitments emits only its two `NoteAppended` events. Nullifiers
 | `DepositQueued(uint256 indexed depositId, uint256 noteHash, address indexed reserve, address indexed depositor, address asset, uint256 amount, address refundTo)` | A deposit at a screened Reserve is queued. `amount` is what the Reserve received less its fee, and `refundTo` who a rejection refunds |
 | `DepositRefundToSet(uint256 indexed depositId, address refundTo)` | The depositor changes a pending deposit's `refundTo` |
 | `DepositApproved(uint256 indexed depositId, uint256 indexed noteHash, bytes32 evidence)` | The screener admits a queued deposit. Its `NoteAppended` comes first |
-| `DepositRejected(uint256 indexed depositId, bytes32 evidence)` | The screener refuses a queued deposit. A reclaim now pays its `refundTo` |
+| `DepositRejected(uint256 indexed depositId, bytes32 evidence)` | The screener refuses a queued deposit. A reclaim then pays its `refundTo` |
 | `DepositDuplicateRejected(uint256 indexed depositId, uint256 indexed noteHash)` | Approval finds the note already in a tree and rejects the deposit instead |
 | `DepositReclaimed(uint256 indexed depositId, address indexed depositor, address to)` | A pending deposit is paid back to the depositor, or a rejected one to `refundTo`, as `to` |
 
@@ -38,10 +37,10 @@ An unscreened deposit emits only `NoteAppended`.
 
 | Event | Emitted when |
 | --- | --- |
-| `ReserveRegistered(address indexed reserve, address indexed admin, uint256 leafIndex, uint256 reserveConfig, uint256 stateRoot)` | The owner registers a Reserve. `stateRoot` is 0 |
-| `ReserveConfigUpdated(address indexed reserve, uint256 reserveConfig, uint256 stateRoot)` | A Reserve's zkState leaf changes, from a config update or a users-root update |
+| `ReserveRegistered(address indexed reserve, address indexed admin, uint256 leafIndex, uint256 reserveConfig, uint256 stateRoot)` | The owner registers a Reserve. `stateRoot` is the users root its zkState leaf commits to: 0 with registration off, 1 with it on |
+| `ReserveConfigUpdated(address indexed reserve, uint256 reserveConfig, uint256 stateRoot)` | A Reserve pushes a new auditor key, users root or registration policy. `stateRoot` is the users root its leaf commits to: 0 while registration is off, 1 while it is on before the first member, the users-tree root otherwise |
 | `ZkStateRootUpdated(uint256 indexed newRoot, uint256 previousRootExpiresAt)` | A Reserve is registered or pushes an update. `previousRootExpiresAt` is when the old root stops being accepted, or 0 if there was no old root or the root did not change |
-| `ZkStateHistoryRetired(address indexed reserve, uint256 cutoff)` | A Reserve's users root first becomes non-zero, and every superseded root is retired |
+| `ZkStateHistoryRetired(address indexed reserve, uint256 cutoff)` | A Reserve turns registration on, and every superseded root is retired |
 | `ReserveScreenerSet(address indexed reserve, address indexed screener)` | A Reserve sets or clears its screener |
 | `ReserveAssetMinDepositSet(address indexed reserve, address indexed asset, uint256 minDeposit)` | A Reserve lists an asset, changes its minimum, or delists it with 0 |
 
@@ -68,9 +67,10 @@ An unscreened deposit emits only `NoteAppended`.
 
 | Event | Emitted when |
 | --- | --- |
+| `RegistrationRequiredSet(bool registrationRequired)` | The admin turns registration on or off. Not emitted for the current value |
 | `UserRegistered(uint256 indexed leaf, uint256 index, uint256 root)` | `addUser` appends a member. `index` is what `removeUser` takes |
 | `UserRemoved(uint256 indexed index, uint256 indexed leaf, uint256 root)` | `removeUser` zeroes a member's leaf |
-| `AuditorKeyUpdated(uint256 keyHash, uint256 keyInputPoint, uint256 reserveConfig)` | `updateAuditorKey` rotates the metadata |
+| `AuditorKeyUpdated(uint256 keyHash, uint256 keyInputPoint, uint256 reserveConfig)` | `updateAuditorKey` replaces the metadata |
 | `PermissionGranted(bytes32 indexed role, address indexed account)` | The admin grants a role the account did not hold. Not emitted for a repeat grant |
 | `PermissionRevoked(bytes32 indexed role, address indexed account)` | The admin revokes an explicit grant, which moves the account's permission epoch. Not emitted without a grant |
 | `AdminTransferStarted(address indexed admin, address indexed pendingAdmin)` | The admin nominates a successor, or cancels with zero |
@@ -95,14 +95,20 @@ An unscreened deposit emits only `NoteAppended`.
 
 A successful `registerUser` emits nothing of its own; the Reserve's `UserRegistered` records it.
 
+## RelayRouter events
+
+| Event | Emitted when |
+| --- | --- |
+| `Relayed(uint256 indexed nullifier1, address indexed relayer, address indexed asset, uint256 received, uint256 relayerFee)` | `relay` or `settle` pays out a spend. `relayerFee` is what the relayer received as its fee |
+
 ## What to monitor
 
 An operator watching a deployment should do the following:
 
 - Compare the code hashes in `VerifierUpdateProposed` and `UpgradeProposed` with the expected builds, and check that `TimelocksEnabled` was emitted.
 - Watch `SpendsPaused`, `InflowsPaused`, `OwnershipTransferQueued` and `TxTreeOpened`.
-- Watch `ZkStateRootUpdated` for root churn.
-- Watch each Reserve's `AdminTransferStarted`, `PermissionGranted`, `FeeSet`, `FeeVaultSet` and `AssetMaxAmountSet`.
+- Watch `ZkStateRootUpdated` and `ZkStateHistoryRetired`, which decide how long a proof in flight stays valid.
+- Watch each Reserve's `AdminTransferStarted`, `PermissionGranted`, `RegistrationRequiredSet`, `FeeSet`, `FeeVaultSet` and `AssetMaxAmountSet`.
 - Compare each Reserve's balances with the notes it custodies.
 
 ## Revert reasons
@@ -114,7 +120,6 @@ An operator watching a deployment should do the following:
 | `Chamber: inflows paused` | `deposit` or `approveDeposits` while inflows are paused |
 | `reserve is not registered` | Deposit to an address this Chamber did not register |
 | `Chamber: asset not allowed` | The asset is not listed at the Reserve |
-| `Chamber: owner commitment not in field` | The owner commitment is at or above the field order |
 | `amount exceeds 2^120` | The received amount, or a minimum deposit, is too large |
 | `Chamber: deposit below minimum` | The received amount, less the Reserve's fee, is below its minimum |
 | `transaction already exists` | The deposit's note hash is already in a tree |
@@ -125,16 +130,16 @@ An operator watching a deployment should do the following:
 | `Chamber: no queued deposit` | Reclaim of an approved, reclaimed or unknown deposit |
 | `Chamber: only depositor or refundTo` | Reclaim of a rejected deposit by anyone else |
 | `Chamber: spends paused` | `handleZkp` during a spend pause |
-| `address input out of range` | A withdrawal address input is at or above 2^160 |
-| `bad commitments preimage` | The published commitments are not six in-field elements folding to the public input, or are present when it is 0 |
-| `invalid merkle proof` | `transactions_root` is not a root any transactions tree has had |
-| `invalid state root` | `state_root` is neither current nor in its grace window |
-| `only owner caller` | `auth_done = 0` and the caller is not `owner` |
-| `invalid authDone` | `auth_done` is neither 0 nor 1 |
-| `transaction is spent` | A nullifier is already spent |
+| `invalid merkle proof` | `transactionsRoot` is not a root any transactions tree has had |
+| `invalid state root` | `stateRoot` is neither current nor a superseded root the Chamber still accepts |
+| `only owner caller` | `authDone` is false and the caller is not `owner` |
+| `transaction is spent` | A nullifier is already spent, or both inputs are the same note |
 | `private tx key used` | The identifier was filed by an earlier spend |
+| `Chamber: receiver gas` | Fewer than 100,000 gas left to check a contract recipient for the withdrawal hook |
+| `Chamber: receiver rejected` | The recipient's hook did not return its selector |
 | `Chamber: not a registered reserve` | A Reserve setter called by any other address |
 | `Chamber: users root back to zero` | A users-root push that would return a non-zero users root to zero |
+| `Chamber: policy mismatch` | `setRegistrationRequired` with a value other than the Reserve's own |
 | `invalid reserve admin` | `registerReserve` with a zero admin |
 | `invalid verifier` | A verifier address with no code, in `initialize`, `setVerifier` or `proposeVerifier` |
 | `timelocks enabled` | `setVerifier` or `enableTimelocks` once timelocks are enabled |
@@ -172,11 +177,10 @@ An operator watching a deployment should do the following:
 | `Reserve: missing permission` | A permissioned function without the role |
 | `Reserve: unknown permission` | Grant or revoke of a role that is not one of the four |
 | `Reserve: zero account` | A grant to the zero address |
-| `Reserve: zero user leaf`, `Reserve: user leaf not in field` | `addUser` with a zero or out-of-field leaf |
+| `Reserve: registration disabled` | `addUser` while registration is off |
+| `Reserve: zero user leaf` | `addUser` with a zero leaf |
 | `Reserve: user already registered` | `addUser` with a leaf that is in the tree |
 | `Reserve: no user at index` | `removeUser` past the last leaf or on a zeroed leaf |
-| `Reserve: last user` | `removeUser` that would empty the users tree |
-| `Reserve: auditor key not in field` | A key element at or above the field order |
 | `merkle tree capacity exceeded` | `addUser` when all 4^10 leaf slots of the users tree are used |
 | `Reserve: zero admin`, `Reserve: zero chamber` | Constructor with a zero address |
 
@@ -196,12 +200,30 @@ An operator watching a deployment should do the following:
 | `Registrar: invalid signature` | The signature does not verify for the signer over the current digest, including one voided by a revoke, a removal or the signer losing `USERS` |
 | `Registrar: bad signature length`, `Registrar: malleable signature`, `Registrar: bad signature v` | A malformed ECDSA signature from a signer with no code |
 
-### Custom errors
+### Verifier
+
+`handleZkp` passes these errors through from `MistSpendVerifier` and its modules. Each means the proof was not made for these public inputs under this verifier's [profile](/circuits/stark-proof/#profile), or its bytes are malformed.
+
+| Error | Cause |
+| --- | --- |
+| `InvalidPublicInputsLength()`, `ProofTooShort()`, `StarkProofTooShort()` | Wrong length |
+| `PreprocessedRootMismatch()` | The proof was made for another circuit or profile |
+| `InteractionProofOfWork()`, `CompositionProofOfWork()`, `ProofOfWork()` | A nonce does not satisfy its round |
+| `OodsNotMatching()` | The constraints do not hold. Changed public inputs usually fail here |
+| `LogupSumNotZero()` | The lookups do not balance against the public inputs |
+| `RootMismatch()`, `QueryValueMismatch()`, `WitnessTooShort()`, `WitnessTooLong()` | An opening does not match its committed tree |
+| `WitnessEvaluationsInvalid(uint256)`, `LastLayerEvaluationsInvalid()` | A FRI check failed |
+| `ModuleMismatch()` | A verifier module's code is not the pinned one |
+
+The SDK's `starkMistSpendVerifierAbi` holds every error of the verifier and its three modules.
+
+### Other custom errors
 
 | Error | From |
 | --- | --- |
-| `ProofInvalid()` | `ChamberVerifier`: the pairing check failed or a point is not on its curve |
-| `PublicInputNotInField()` | `ChamberVerifier`: a public input is at or above the field order |
+| `AuditorDataLength(uint256)` | `SpendInputsCodec`: the auditor data is neither empty nor 216 bytes |
+| `WithdrawAmountTooLarge(uint256)` | `SpendInputsCodec`: `withdrawAmount` is 2^120 or more |
+| `Blake2bUnavailable()` | `Blake2b`: the precompile at `0x09` is missing or failed |
 | `OwnableUnauthorizedAccount(address)` | `Ownable`: an owner function from another caller, or `acceptOwnership` from anyone but the pending owner |
 | `OwnableInvalidOwner(address)` | `Ownable`: `initialize` with a zero owner |
 | `InvalidInitialization()` | `Initializable`: `initialize` called again, or on the implementation |
@@ -209,3 +231,5 @@ An operator watching a deployment should do the following:
 | `UUPSUnsupportedProxiableUUID(bytes32)`, `ERC1967InvalidImplementation(address)` | An upgrade to code that is not a UUPS implementation |
 | `ReentrancyGuardReentrantCall()` | `ReentrancyGuard`: a reentrant call into a guarded Chamber function |
 | `SafeERC20FailedOperation(address)` | `SafeERC20`: an asset transfer returned false or a malformed value, or the asset has no code. An asset that reverts bubbles up its own revert data |
+
+[Helper contracts](/contracts/helpers/) lists the reverts of `RelayRouter` and `EthDepositor`.

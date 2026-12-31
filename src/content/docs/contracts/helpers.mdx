@@ -1,0 +1,81 @@
+---
+title: Helper contracts
+description: "RelayRouter, which submits a spend for a relayer and pays it out of the withdrawal, and EthDepositor, which wraps native currency and deposits it in one transaction."
+sidebar:
+  order: 6
+---
+
+Two contracts build on the Chamber's public functions. Neither has any power over a Reserve or a note.
+
+## RelayRouter
+
+[`RelayRouter`](https://github.com/mistcash/core/blob/2d6d4929db9ebdd3d9e3dadf65bb20fd77415621/contracts/src/RelayRouter.sol) lets a relayer submit a spend for its sender and take its fee from the spend's own withdrawal. One router serves one Chamber. The spend sets three public inputs:
+
+| Input | Value |
+| --- | --- |
+| `withdrawTo` | The router's address |
+| `txPayload` | `payload(terms)`, a hash of the terms, the chain ID and the router's address |
+| `authDone` | `true` |
+
+```solidity
+struct RelayTerms {
+  address relayer;
+  uint256 relayerFee;
+  address recipient;
+  bytes32 memo;
+}
+
+function payload(RelayTerms calldata terms) public view returns (uint256);
+function relay(
+  bytes calldata proof,
+  SpendInputs calldata inputs,
+  bytes calldata auditorData,
+  RelayTerms calldata terms
+) external;
+function settle(uint256 nullifier1, RelayTerms calldata terms) external;
+```
+
+`memo` is 32 bytes for the sender's own use, such as a wallet's note recovery data. The proof binds it and the router never reads it. The terms are public, so a sender encrypts anything private in it.
+
+- **`relay`** submits the spend to the Chamber, pays `relayerFee` to `relayer` and sends the rest of what arrived to `recipient`. What arrives is the withdrawal less the Reserve's fee.
+- **`settle`** pays out a spend that reached the router without `relay`, for example a copy of a pending `relay` sent straight to the Chamber. The router [records](/contracts/chamber/#withdrawal-hook) every arrival under the spend's `nullifier1`, and anyone can settle it. `pending(nullifier1)` reads the record.
+
+Either way the payout follows the terms the proof bound, whoever calls.
+
+| Case | `relay` | `settle` |
+| --- | --- | --- |
+| Less than `relayerFee` arrived | Reverts with `FeeAboveReceived`, and the notes stay unspent | Pays the relayer what arrived |
+| A remainder is due and `recipient` is zero | Reverts with `ZeroRecipient` | Pays the relayer the remainder |
+
+For a private payment, `relayerFee` is the whole of what arrives and `recipient` can be zero.
+
+| Error | Cause |
+| --- | --- |
+| `PayloadMismatch()` | `txPayload` is not the hash of these terms |
+| `WrongWithdrawTo()`, `NoWithdrawal()` | The spend does not withdraw to this router |
+| `AuthNotDone()` | `authDone` is false |
+| `ZeroRelayer()` | `relayer` is the zero address |
+| `NoPayload()` | A spend withdraws to the router with a zero `txPayload`, so it names no terms |
+| `NothingPending()` | `settle` for a nullifier with no unsettled arrival |
+| `NotChamber()` | `mistInput` called by any address but the Chamber |
+
+The router emits `Relayed(nullifier1, relayer, asset, received, relayerFee)` for each payout. Deploy one with `script/DeployRelayRouter.s.sol`, which reads `PRIVATE_KEY` and `CHAMBER`. [Relay middleware](/guides/relay-middleware/) builds a relayed spend with the SDK.
+
+## EthDepositor
+
+[`EthDepositor`](https://github.com/mistcash/core/blob/2d6d4929db9ebdd3d9e3dadf65bb20fd77415621/contracts/src/EthDepositor.sol) deposits the chain's native currency in one transaction:
+
+```solidity
+function depositETH(address reserve, uint256 ownerCommitment)
+  external payable returns (uint256 noteHash);
+```
+
+It wraps `msg.value` into WETH, approves the Reserve and calls `Chamber.deposit` with the caller as `refundTo`. The Reserve must list WETH and have no screener.
+
+| Revert | Cause |
+| --- | --- |
+| `EthDepositor: zero value` | No native currency was sent |
+| `EthDepositor: screened reserve` | The Reserve has a screener. The Chamber would record the helper as the depositor of a queued deposit |
+| `EthDepositor: leftover` | The call would leave WETH or native currency in the helper |
+
+One instance serves one Chamber and one WETH contract. Deploy it with `script/DeployEthDepositor.s.sol`, which reads `PRIVATE_KEY`, `CHAMBER` and `WETH`.
