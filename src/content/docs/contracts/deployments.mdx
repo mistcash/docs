@@ -1,24 +1,21 @@
 ---
 title: Deployments
-description: "The published MIST deployments, STwo and Groth16: each network's Chamber, verifier, registrar, Reserves and libraries."
+description: "The published MIST deployments: each network's Chamber, verifier and modules, registrar, Reserves and libraries."
 sidebar:
-  order: 9
+  order: 10
 ---
 
 import Deployments from "../../../components/Deployments.astro";
 
-This page lists the contracts deployed on each network. The addresses come from the address book that `script/Deploy.s.sol` writes. `mistcash/core` publishes one book per network.
+These addresses come from the address books `mistcash/core` publishes in `deployments/stark/<chainId>.json`, one per network. The assets are mocks, for trying the protocol without real funds. The [MIST wallet](https://wallet.mist.cash) uses this deployment.
 
-The cash-like pool is the default Reserve. Anyone can deposit, transfer and withdraw there. Each deposit and withdrawal is capped at 500 USDC, 500 USDT or 2 WETH and pays a 0.3% fee. The FeeVault holds the protocol's half of reserve fees. On a development chain the pool's assets are mocks, and the deploy script also registers a development Reserve and a mock asset for end-to-end runs.
+Integrate with the Chamber proxy. The config ID must match the prover's: the SDK checks it, with the full [profile](/circuits/stark-proof/#profile), in `readStarkState`.
 
-## STwo
+<Deployments />
 
-These deployments verify [STARK spend proofs](/circuits/stark-spends/) with `MistSpendVerifier` and its three modules. Match the prover to the verifier profile and configuration ID below. The [spend circuit](https://github.com/mistcash/core/blob/27b409f4d3666107e3e591ec762bc7653d62bcd8/stwo-circuits/crates/mist-circuit/src/spend.rs) supports the [registration policy](/circuits/stark-spends/#reserve-registration) of each Reserve. The books come from `deployments/stark/<chainId>.json` in `mistcash/core`.
+## The Reserves
 
-<Deployments proofSystem="stark" />
+- **The cash-like pool** is the default Reserve. It has registration off and no screener, so anyone can deposit, pay and withdraw. Each deposit and withdrawal is capped at 500 USDC, 500 USDT or 2 WETH and pays a 0.3% fee.
+- **The development Reserve** requires registration and lists the mock asset, for end-to-end runs.
 
-## Groth16
-
-These deployments verify Groth16 proofs with `ChamberVerifier`. A STwo prover cannot spend their notes.
-
-<Deployments proofSystem="groth16" />
+The `FeeVault` holds the protocol's half of Reserve fees. A Reserve admin can change a Reserve's policy, so read `registrationRequired()`, `assetMaxAmount(asset)` and `feeBps()` before use.

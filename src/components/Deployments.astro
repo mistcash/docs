@@ -1,81 +1,49 @@
 ---
-// The address books of one proof system, one table per network. Zero
-// addresses are left out.
-import groth16 from "../data/groth16-deployments.json";
-import stark from "../data/stark-deployments.json";
-
-interface Props {
-  proofSystem: "groth16" | "stark";
-}
+// The published address books, one table per network. Zero addresses are left
+// out.
+import books from "../data/deployments.json";
 
 const NETWORKS: Record<string, { name: string; explorer?: string }> = {
-  "296": { name: "Hedera Testnet", explorer: "https://hashscan.io/testnet/contract/" },
-  "14853": { name: "Humanode Testnet 5" },
   "11155111": { name: "Sepolia", explorer: "https://sepolia.etherscan.io/address/" },
 };
 const ZERO = "0x0000000000000000000000000000000000000000";
 
 type Row = [contract: string, address: string];
 
-/** The rows every book has, after its verifier. */
-const sharedRows = (book: (typeof groth16)["296"] | (typeof stark)["11155111"]): Row[] => [
-  ["ManagerSigRegistrar", book.registrar],
-  ["Cash-like pool (default Reserve)", book.defaultReserve],
-  ["FeeVault", book.feeVault],
-  ["USDC", book.usdc],
-  ["USDT", book.usdt],
-  ["WETH", book.weth],
-  ["Development Reserve", book.reserve],
-  ["Mock asset", book.token],
-];
-
-const groth16Networks = () =>
-  Object.entries(groth16).map(([chainId, book]) => ({
+const networks = Object.entries(books).map(([chainId, book]) => {
+  const rows: Row[] = [
+    ["Chamber (proxy)", book.chamber],
+    ["Chamber implementation", book.chamberImplementation],
+    [`MistSpendVerifier (${book.profile.name})`, book.verifier],
+    ["StwoPcsModule", book.verifierModules.StwoPcsModule],
+    ["StwoFriModule", book.verifierModules.StwoFriModule],
+    ["SpendAirModule", book.verifierModules.SpendAirModule],
+    ["ManagerSigRegistrar", book.registrar],
+    ["Cash-like pool (default Reserve)", book.defaultReserve],
+    ["FeeVault", book.feeVault],
+    ["USDC", book.usdc],
+    ["USDT", book.usdt],
+    ["WETH", book.weth],
+    ["Development Reserve", book.reserve],
+    ["Mock asset", book.token],
+    ["ReserveDeployer (library)", book.libraries.ReserveDeployer],
+  ];
+  return {
     chainId,
-    anchor: `chain-${chainId}`,
-    profile: undefined,
-    rows: [
-      ["Chamber", book.chamber],
-      ["ChamberVerifier", book.verifier],
-      ...sharedRows(book),
-      ["Poseidon2 (library)", book.libraries.Poseidon2],
-      ["ReserveDeployer (library)", book.libraries.ReserveDeployer],
-    ] satisfies Row[],
-  }));
-
-const starkNetworks = () =>
-  Object.entries(stark).map(([chainId, book]) => ({
-    chainId,
-    anchor: `stark-chain-${chainId}`,
     profile: book.profile,
-    rows: [
-      ["Chamber (proxy)", book.chamber],
-      ["Chamber implementation", book.chamberImplementation],
-      [`MistSpendVerifier (${book.profile.name})`, book.verifier],
-      ["StwoPcsModule", book.verifierModules.StwoPcsModule],
-      ["StwoFriModule", book.verifierModules.StwoFriModule],
-      ["SpendAirModule", book.verifierModules.SpendAirModule],
-      ...sharedRows(book),
-      ["ReserveDeployer (library)", book.libraries.ReserveDeployer],
-    ] satisfies Row[],
-  }));
-
-const networks = (Astro.props.proofSystem === "stark" ? starkNetworks() : groth16Networks()).map((n) => ({
-  ...n,
-  ...(NETWORKS[n.chainId] ?? { name: `Chain ${n.chainId}` }),
-  rows: n.rows.filter(([, address]) => address !== ZERO),
-}));
+    ...(NETWORKS[chainId] ?? { name: `Chain ${chainId}` }),
+    rows: rows.filter(([, address]) => address !== ZERO),
+  };
+});
 ---
 
 {
   networks.map((n) => (
     <>
-      <h3 id={n.anchor}>{n.name} ({n.chainId})</h3>
-      {n.profile && (
-        <p>
-          Spend profile <code>{n.profile.name}</code>, config ID <code>{n.profile.configId}</code>.
-        </p>
-      )}
+      <h2 id={`chain-${n.chainId}`}>{n.name} ({n.chainId})</h2>
+      <p>
+        Spend profile <code>{n.profile.name}</code>, config ID <code>{n.profile.configId}</code>.
+      </p>
       <table>
         <thead>
           <tr>

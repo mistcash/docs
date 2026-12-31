@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const SCRIPT = fileURLToPath(new URL("./sync-deployments.mjs", import.meta.url));
-const COMMITTED = JSON.parse(readFileSync(new URL("../src/data/stark-deployments.json", import.meta.url), "utf8"));
+const COMMITTED = JSON.parse(readFileSync(new URL("../src/data/deployments.json", import.meta.url), "utf8"));
 const [CHAIN] = Object.keys(COMMITTED);
 
 /** Run `--check` against a core checkout that publishes `books`. */
@@ -50,10 +50,10 @@ test("a malformed book fails", () => {
   }
 });
 
-test("a core without STwo books fails", () => {
+test("a core without address books fails", () => {
   for (const books of [null, {}]) {
     const { status, output } = check(books);
     assert.equal(status, 1);
-    assert.match(output, /No STwo address books/);
+    assert.match(output, /No address books/);
   }
 });
