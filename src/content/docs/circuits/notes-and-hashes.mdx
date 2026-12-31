@@ -5,6 +5,8 @@ sidebar:
   order: 3
 ---
 
+import { hashVectors, noteVectors } from "../../../data/links";
+
 A note is a commitment to an owner, an asset and an amount, held under one Chamber and one Reserve. Every hash in it is BLAKE2b, and the circuit, the prover and the contracts compute the same values.
 
 ## Fields
@@ -87,3 +89,7 @@ Each tag starts BLAKE2b from a different state, which keeps the uses apart. The 
 ### On-chain
 
 The Chamber and each Reserve compute each hash with one call to the EIP-152 precompile at `0x09`. `Chamber.initialize` reverts with `Blake2bUnavailable` unless the precompile returns a known answer, so a Chamber runs only on a chain that has it.
+
+### Vectors
+
+To check another implementation, compare it with the <a href={hashVectors}>hash vectors</a> and the <a href={noteVectors}>note and message vectors</a> in the SDK repository.
