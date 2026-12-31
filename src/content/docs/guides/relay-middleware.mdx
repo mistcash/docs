@@ -1,22 +1,94 @@
 ---
 title: Relay middleware
-description: "Build a relayer, router or other middleware on MIST: bind the spend to your contract, and use the withdrawal hook to accept it only when your own code runs."
+description: "Let a relayer submit a MIST spend and take its fee from the withdrawal: use RelayRouter with the SDK, or write a middleware contract on the withdrawal hook."
 sidebar:
   order: 1
 ---
 
-A relayer submits a spend for its sender and pays the gas, so the sender's address never appears as the caller. A middleware contract pays the relayer back out of the spend's own withdrawal.
+A relayer submits a spend for its sender and pays the gas, so the sender's wallet never appears as the caller. A middleware contract pays the relayer back out of the spend's own withdrawal.
 
 Two things tie the spend to the middleware:
 
 - **The proof.** It binds `withdrawTo`, the middleware's address, and `txPayload`, a hash of the terms. Nobody can change either after proving.
 - **The hook.** The Chamber calls `mistInput` on the middleware as part of the spend. If the hook reverts, the whole spend reverts and the notes stay unspent.
 
-Every router, relayer and other middleware that receives withdrawals should implement the hook. The spend then settles only when the middleware's own code runs.
+Core ships a middleware for relaying, [`RelayRouter`](/contracts/helpers/#relayrouter), and the SDK builds spends for it. To add other rules, [write a middleware](#write-a-middleware).
 
-The hook requires the [STwo deployment](/contracts/deployments/#stwo). The Groth16 Chamber does not call the contracts it pays.
+## Relay a spend with the SDK
 
-## The hook
+`withRelayFee` turns an ordinary [spend request](/sdk/transfers/#build-a-request) into a relayed one. It takes `fee` out of the change output, adds it to the withdrawal, points the withdrawal at the router and sets `tx_payload` to the hash of the terms.
+
+```ts
+import type { Address, PublicClient } from "viem";
+import { encodeRelay, withRelayFee, type Note, type SpendRequest, type StarkProver } from "@mistcash/sdk";
+import { starkReserveAbi } from "@mistcash/sdk/abi";
+
+/** Prove `request` so that `relayer` can submit it. `change` is the note in output 1. */
+export async function proveRelayed(
+  client: PublicClient,
+  prover: StarkProver,
+  request: SpendRequest,
+  change: Note,
+  { router, relayer, fee }: { router: Address; relayer: Address; fee: string },
+) {
+  const onReserve = { address: change.reserve, abi: starkReserveAbi } as const;
+  const [feeBps, denominator, id] = await Promise.all([
+    client.readContract({ ...onReserve, functionName: "feeBps" }),
+    client.readContract({ ...onReserve, functionName: "FEE_DENOMINATOR" }),
+    client.getChainId(),
+  ]);
+  const chainId = BigInt(id);
+  const relayed = withRelayFee(request, {
+    chainId, router, relayer, fee, change: 1, reserveFee: { feeBps, denominator },
+  });
+
+  // The change note holds less than before: the same blinding, a new amount.
+  const { chamber_id, reserve, asset, owner, blinding } = change;
+  const kept = await prover.note({
+    chamber_id, reserve, asset, owner, blinding, amount: relayed.request.outputs[1].amount,
+  });
+
+  const { proof } = await prover.prove(relayed.request);
+  return { kept, terms: relayed.terms, call: encodeRelay(proof, { chainId, router, terms: relayed.terms }) };
+}
+```
+
+The sender stores `kept` and `terms`, then hands `call`, the transaction's `to` and `data`, to the relayer.
+
+| Spend | Withdrawal to the router | `terms.recipient` | The recipient receives |
+| --- | --- | --- | --- |
+| Private payment | `fee` | The zero address | The note in the outputs |
+| Withdrawal | Its amount plus `fee` | The request's `withdraw_to` | The net of the whole withdrawal less `terms.relayerFee` |
+
+- The request needs `auth_done: true`, so the spent notes belong to a MIST Address. A note owned by a wallet can be spent only by that wallet.
+- `fee` is in base units of the spent asset, before the Reserve's fee. `terms.relayerFee` is what the relayer receives, `fee` less the Reserve's share.
+- The Reserve's cap applies to the whole withdrawal. [Quote](/sdk/transfers/#withdraw) the preview of the returned request.
+- `memo` is an optional 32 bytes for the sender's own use. It is public, so encrypt anything private.
+
+### If the relay does not land
+
+- **The Reserve's fee changed.** A private payment reverts, and the sender proves again. A withdrawal still pays the relayer in full while enough arrives, and the recipient bears the difference.
+- **The relayer never sends it, or reports an error.** The proof stays usable until its notes are spent, so it can still settle later. The sender can prove a spend of the same notes for another relayer: the notes' nullifiers let only one of the two through. The new proof needs a new [message key](/sdk/transfers/#choose-a-mode).
+- **Someone sends the proof straight to the Chamber.** The router holds the withdrawal under the spend's `nullifier1` until anyone calls `settle(nullifier1, terms)`, which pays the same relayer and recipient.
+
+Keep the change note and `terms` of every attempt until the notes are spent and the router has paid out.
+
+## The relayer
+
+Quote the fee before the sender proves: the gas for the call at the current price, in the spent asset, plus a margin. Then, before sending:
+
+1. Decode the call and check that `to` is the known router, and that `terms.relayer`, `terms.relayerFee` and `inputs.withdrawAsset` match the quote.
+2. Simulate it. The simulation catches a bad proof, terms that differ from the proof, an uncovered fee or a spent note before any gas is paid.
+
+The simulation covers only the state at that moment. If a note is spent, a root expires or the Reserve's fee changes before the transaction settles, the call can revert and the relayer still pays the gas.
+
+The terms name the relayer, so it is paid whoever sends the transaction.
+
+## Write a middleware
+
+A middleware can bind any action to a spend: a swap, a deposit into another protocol or a payment split. Every contract that receives withdrawals and acts on them should implement the hook, so that a spend settles only when the contract's own code runs.
+
+### The hook
 
 A contract opts in by implementing `IMistReceiver` and reporting it through ERC-165. When a spend withdraws to it, the Chamber:
 
@@ -63,13 +135,15 @@ interface IMistReceiver is IERC165 {
 | Argument | Meaning |
 | --- | --- |
 | `submitter` | The caller of `Chamber.handleZkp` |
-| `inputs` | The spend's [public inputs](/circuits/stark-spends/#public-input-encoding), as verified |
-| `auditorData` | The spend's auditor data, as submitted |
+| `inputs` | The spend's [public inputs](/circuits/public-inputs/#the-struct), as verified |
+| `auditorData` | The spend's [auditor data](/circuits/public-inputs/#auditor-data), as submitted |
 | `received` | What arrived in the contract: the withdrawal less the Reserve's fee |
 
-## A relay middleware
+### An example
 
-The sender proves a spend that withdraws to this contract, with `payload(terms)` as its `txPayload`. Anyone can call `relay`. It checks the terms, submits the spend and pays the relayer and the recipient named in them. The spend settles only if the middleware sends the recipient at least `minRecipientAmount`.
+This contract relays like `RelayRouter`, with two differences: the terms bind a minimum for the recipient, and a spend settles only through `relay`.
+
+The sender proves a spend that withdraws to this contract, with `payload(terms)` as its `txPayload`. Anyone can call `relay`. It checks the terms, submits the spend and pays the relayer and the recipient named in them.
 
 The minimum bounds what the middleware sends. This sample is for assets that transfer the full amount: a Reserve [must not list](/contracts/reserve/#screener-and-asset-list) an asset that charges on transfer.
 
@@ -181,18 +255,18 @@ contract RelayMiddleware is IMistReceiver, ReentrancyGuard {
 ### Rules for any middleware
 
 1. **Accept calls only from the Chamber.** Compare `msg.sender` with the Chamber's address.
-2. **Accept only the spend you are submitting.** `relay` sets `expected` to the spend's `txPayload` just before `handleZkp` and clears it just after. The hook requires that payload and the middleware itself as `submitter`. Any other spend reverts, so the withdrawal always reaches the code that pays it out.
-3. **Check the terms before you submit.** Hash them with the chain ID and your own address, so a proof made for one middleware works nowhere else.
+2. **Accept only the spend being submitted, or record every arrival.** `relay` sets `expected` to the spend's `txPayload` just before `handleZkp` and clears it just after. The hook requires that payload and the middleware itself as `submitter`, so any other spend reverts. `RelayRouter` takes the other way: it records each arrival under `nullifier1` and lets anyone settle it.
+3. **Check the terms before submitting.** Hash them with the chain ID and the contract's own address, so a proof made for one middleware works nowhere else.
 4. **Require `authDone`.** The proof then authorises the spend, not the middleware's address as caller.
 5. **Pay out `received`.** The Reserve deducts its fee before the assets arrive, so `withdrawAmount` can be more than the contract holds.
-6. **Bound what you send the sender's recipient.** The Reserve's fee applies when the spend settles. Bind a minimum in the terms and revert below it.
-7. **Finish in one transaction.** Settle everything the terms promise before `relay` returns, and revert if you cannot.
+6. **Bound what the sender's recipient gets.** The Reserve's fee applies when the spend settles. Bind a minimum in the terms and revert below it.
+7. **Finish in one transaction.** Settle everything the terms promise before `relay` returns, and revert otherwise.
 
-The terms can bind any action: a swap, a deposit into another protocol or a payment split. Add the fields to `Terms` and act on them in `relay`, after it clears `expected` and reads `received`. Keep the hook, `expected` and `nonReentrant` as they are. Call only contracts that the middleware's own code names, never an address taken from the terms.
+To bind another action, add its fields to `Terms` and act on them in `relay`, after it clears `expected` and reads `received`. Keep the hook, `expected` and `nonReentrant` as they are. Call only contracts that the middleware's own code names, never an address taken from the terms.
 
-## The sender
+### The payload
 
-Compute the payload with the same encoding, then prove the spend with it. In the [STwo SDK](/circuits/stark-spends/#browser-integration) request, set `withdraw_to` to the middleware, `tx_payload` to the payload and `auth_done` to `true`.
+The sender computes the payload with the contract's own encoding, then proves a [request](/sdk/transfers/#build-a-request) with `withdraw_to` set to the middleware, `tx_payload` to the payload and `auth_done` to `true`. This function matches the example's `payload`. The SDK's `relayPayload` encodes the terms of `RelayRouter`.
 
 ```ts
 import { encodeAbiParameters, keccak256, type Address, type Hex } from "viem";
@@ -204,7 +278,7 @@ export type Terms = {
   minRecipientAmount: bigint;
 };
 
-export function relayPayload(chainId: number, middleware: Address, terms: Terms): Hex {
+export function middlewarePayload(chainId: number, middleware: Address, terms: Terms): Hex {
   return keccak256(
     encodeAbiParameters(
       [
@@ -228,28 +302,14 @@ export function relayPayload(chainId: number, middleware: Address, terms: Terms)
 
 Before proving, compare the result with the contract's own `payload(terms)`.
 
-Set `minRecipientAmount` to the least the middleware may send the recipient, in base units of the withdrawn asset. The withdrawal must cover that amount, the relayer's fee and the Reserve's fee. If it falls short when the spend settles, `relay` reverts and the notes stay unspent.
-
-The middleware is the caller of `handleZkp`, so the spent notes must belong to a MIST Address. A note owned by a wallet can be spent only by that wallet.
-
-## The relayer
-
-Quote `relayerFee` before the sender proves: the gas for the call at the current price, in the withdrawn asset, plus your margin.
-
-`relayerFee` counts base units of whichever asset the spend withdraws. Before sending, check `inputs.withdrawAsset` and the decoded terms against your quote. Then simulate `relay` and send it. The simulation catches a bad proof, terms that differ from the proof, an unmet minimum or a spent note before you pay any gas. It covers only the state at that moment: if a note is spent, a root expires or the Reserve's fee changes before the transaction settles, `relay` can revert and you still pay the gas.
-
-The terms name the relayer, so it is paid whoever sends the transaction. If the relayer never sends it, the sender can prove a spend of the same notes again with another relayer's terms, or call `relay` from an account with no public link to them. The caller's address is public, so the sender's own wallet would link them to the spend.
-
-Reuse the same notes because the first proof can still settle: shared nullifiers let only one of the two through. A private spend also needs a new [message key](/circuits/stark-spends/#choose-a-spend) for the second proof: a fresh random `ukx`, or an unused `key_index` where registration is required.
+`minRecipientAmount` is in base units of the withdrawn asset. The withdrawal must cover it, the relayer's fee and the Reserve's fee. If it falls short when the spend settles, `relay` reverts and the notes stay unspent.
 
 ## What a relayed spend reveals
 
-The withdrawal is public: its asset, Reserve, amount and the middleware's address. The terms are public too: the calldata of `relay` and the transfers show the relayer, its fee, the recipient and `minRecipientAmount`.
+The withdrawal is public: its asset, Reserve, amount and the middleware's address. The terms are public too: the calldata and the transfers show the relayer, its fee and the recipient.
 
-`recipient` is a public address that receives assets. It is separate from the MIST Address that owns notes, which a private spend keeps secret.
-
-A relayed [public spend](/circuits/stark-spends/#public-spends) also publishes the sender, the hashes of both spent notes, both output owner commitments, both output amounts and the asset.
-
-A private payment that pays its relayer this way reveals the asset and Reserve of the payment too. If it withdraws only the fee, name the relayer as `recipient` with a `minRecipientAmount` of 0: `relay` rejects a zero address, and the sender's own wallet would link them to the spend.
+- **A private payment** that pays its relayer this way reveals its asset and Reserve through the fee. The payment's amount, recipient and sender stay private.
+- **A withdrawal's `recipient`** is a public address that receives assets. It is separate from the MIST Address that owns the notes, which a private spend keeps secret.
+- **A relayed [public spend](/circuits/reserve-messaging/#public-spends)** still publishes the sender, the hashes of both spent notes, both output owner commitments, both output amounts and the asset.
 
 **Planned:** a separate fee pool pays relayers from its own notes, so a relayed private payment keeps its asset and Reserve private.
