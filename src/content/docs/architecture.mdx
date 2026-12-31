@@ -57,7 +57,7 @@ The zkState tree and each transactions tree have depth 10 and four children per 
 | Primitive | Choice |
 | --- | --- |
 | Protocol hash | BLAKE2b with a personalisation tag per use. The contracts compute it with the EIP-152 precompile at `0x09` |
-| Proof system | Circle STARKs made with [STwo](https://github.com/starkware-libs/stwo) over the field M31. They rest on hash functions and need no trusted setup |
+| Proof system | Circle STARKs made with [STwo](https://github.com/starkware-libs/stwo) over the field M31. They rest on hash functions, not elliptic curves |
 | Proof commitments and transcript | Keccak-256 |
 | Message encryption | XOR with a BLAKE2b keystream, under a key hashed from a shared secret |
 | Merkle trees | Depth 10, four children per node, each child in its own slot |

@@ -55,7 +55,7 @@ export async function proveRelayed(
 
 The sender stores `kept` and `terms`, then hands `call`, the transaction's `to` and `data`, to the relayer.
 
-| Spend | Withdrawal to the router | `terms.recipient` | The recipient receives |
+| Spend | Router gets | `terms.recipient` | Recipient gets |
 | --- | --- | --- | --- |
 | Private payment | `fee` | The zero address | The note in the outputs |
 | Withdrawal | Its amount plus `fee` | The request's `withdraw_to` | The net of the whole withdrawal less `terms.relayerFee` |

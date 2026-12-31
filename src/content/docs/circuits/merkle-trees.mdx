@@ -64,7 +64,7 @@ The contracts return a flat array, three siblings per level from the leaves up, 
 
 ## The three trees
 
-| Tree | Held by | Leaf | Capacity | Roots a spend may use |
+| Tree | Held by | Leaf | Capacity | Accepted roots |
 | --- | --- | --- | --- | --- |
 | Transactions | The Chamber, one tree per `treeId` | A note hash | 4^10 = 1,048,576 per tree. When a tree fills, the next one opens | Every root any transactions tree has had |
 | zkState | The Chamber | `H_zkstate(reserveConfig ‖ usersRoot ‖ reserve)`, one per Reserve | 4^10 Reserves | The current root, or one superseded less than 10 minutes ago and not retired |

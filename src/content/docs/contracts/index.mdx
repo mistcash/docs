@@ -61,15 +61,14 @@ Any other contract can own notes or receive withdrawals. A note owned by a contr
 
 ## Calls between contracts
 
-| Caller | Callee | Function | Guard on the callee |
+| Caller | Callee | Guard on the callee | Functions |
 | --- | --- | --- | --- |
-| Chamber | MistSpendVerifier | `verifySpend(proof, publicInputs)` | None. A view that reverts on a bad proof |
-| Chamber | Reserve | `deposit(from, amount, asset)`, `payFee(asset, fee)` | Chamber only |
-| Chamber | Reserve | `withdraw(to, amount, asset)`, `refund(to, amount, asset)` | Chamber only |
-| Chamber | A receiver that opts in | `mistInput(submitter, inputs, auditorData, received)` | The receiver compares the caller with the Chamber |
-| Reserve | Chamber | `setReserveConfig`, `setReserveStateRoot`, `setRegistrationRequired`, `setReserveScreener`, `setReserveAssetMinDeposit` | Registered Reserve, its own record |
-| ManagerSigRegistrar | Reserve | `addUser(leaf)` | `USERS` permission |
-| ManagerSigRegistrar | A `USERS` holder with code | `isValidSignature(digest, signature)` | ERC-1271 view |
+| Chamber | MistSpendVerifier | None. A view that reverts on a bad proof | `verifySpend` |
+| Chamber | Reserve | Chamber only | `deposit`, `payFee`, `withdraw`, `refund` |
+| Chamber | A receiver that opts in | The receiver compares the caller with the Chamber | `mistInput` |
+| Reserve | Chamber | Registered Reserve, its own record | Its five [setters](/contracts/chamber/#reserve-registry) |
+| ManagerSigRegistrar | Reserve | `USERS` permission | `addUser` |
+| ManagerSigRegistrar | A `USERS` holder with code | ERC-1271 view | `isValidSignature` |
 
 A Reserve's role holders act on the Reserve, and the Reserve pushes the result to the Chamber.
 
