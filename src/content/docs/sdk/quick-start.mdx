@@ -10,16 +10,17 @@ This page walks through a payment in one Node script on a local chain. The SDK r
 ## Before running
 
 1. Install what [core](https://github.com/mistcash/core#run-locally) needs to run locally: Foundry v1.8.1, rustup, `jq` and Python 3.9 or later.
-2. Check out core beside the SDK and start a local deployment. The runner starts Anvil, deploys every contract, prints its run directory and leaves the chain running.
+2. Check out core at the commit this SDK was built from, beside the SDK, and start a local deployment. The runner starts Anvil, deploys every contract, prints its run directory and leaves the chain running.
 
    ```sh
    git clone https://github.com/mistcash/core.git
    cd core
+   git checkout 2d6d4929db9ebdd3d9e3dadf65bb20fd77415621
    git submodule update --init
    e2e/run.sh --until deploy --keep
    ```
 
-3. [Build the SDK](/sdk/install/#build-the-sdk) and add it to a project with `viem` and `tsx`.
+3. [Build the SDK](/sdk/install/#build-the-sdk) at the matching commit, with `git checkout 8d78dae2bec8bd41b9d044437cdd268088a17e54` before `npm ci`, and add it to a project with `viem` and `tsx`.
 4. Save the script below as `payment.ts` and run it with the run directory:
 
    ```sh

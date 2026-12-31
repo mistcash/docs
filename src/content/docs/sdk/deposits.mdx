@@ -12,7 +12,7 @@ A deposit moves assets from a wallet into a Reserve and creates one note. It tak
 The note must hold what the Reserve credits: the amount less its fee. A note created for another amount has another hash, and the owner could not spend the deposit with it.
 
 ```ts
-import { erc20Abi, type Address, type PublicClient, type WalletClient } from "viem";
+import { erc20Abi, parseEventLogs, type Address, type PublicClient, type WalletClient } from "viem";
 import { type Note, type StarkProver } from "@mistcash/sdk";
 import { starkChamberAbi, starkReserveAbi } from "@mistcash/sdk/abi";
 
@@ -47,8 +47,8 @@ export async function deposit(
   });
   await client.waitForTransactionReceipt({ hash: approval });
 
-  // The simulation returns the note hash and deposit id the call would create.
-  const { request, result: [noteHash, depositId] } = await client.simulateContract({
+  // The simulation returns the note hash the call would create.
+  const { request, result: [noteHash] } = await client.simulateContract({
     account: account!, address: chamber, abi: starkChamberAbi, functionName: "deposit",
     args: [reserve, BigInt(note.owner_commitment), amount, asset],
   });
@@ -56,9 +56,12 @@ export async function deposit(
   const hash = await wallet.writeContract({ ...request, chain: wallet.chain });
   const receipt = await client.waitForTransactionReceipt({ hash });
   if (receipt.status !== "success") throw Error("The deposit reverted");
-  return { note, screened: depositId !== 0n };
+  const [queued] = parseEventLogs({ abi: starkChamberAbi, eventName: "DepositQueued", logs: receipt.logs });
+  return { note, depositId: queued?.args.depositId };
 }
 ```
+
+`depositId` is set when the deposit waits for a screener. Store it with the note: reclaiming the deposit needs it.
 
 The fee can change between the simulation and the deposit. Before treating the note as spendable, check that a `NoteAppended` event of the receipt carries its hash.
 
@@ -73,7 +76,7 @@ The fee can change between the simulation and the deposit. Before treating the n
 
 ## Screened deposits
 
-When `reserveScreeners(reserve)` is not zero, the deposit waits for the Reserve's screener. `deposit` returns a non-zero `depositId`, and the receipt carries `DepositQueued` instead of `NoteAppended`. The note is spendable once the screener approves it, which emits `DepositApproved`.
+When `reserveScreeners(reserve)` is not zero, the deposit waits for the Reserve's screener. The receipt carries `DepositQueued`, with the `depositId`, instead of `NoteAppended`. The note is spendable once the screener approves it, which emits `DepositApproved`.
 
 | Status | Who can take it back | Who is paid |
 | --- | --- | --- |

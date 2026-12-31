@@ -27,7 +27,7 @@ The Chamber owner creates a Reserve with `registerReserve` and sets its fee vaul
 
 1. The member creates an identity with `prover.identity()` and sends its `owner` to the Reserve's key holder.
 2. The two agree `ukx`, a 32-byte secret, with a key exchange the Reserve chooses. It must be random and stay private: whoever knows it can read the member's messages.
-3. Either computes the leaf with `prover.userLeaf(owner, ukx)`.
+3. The key holder computes the leaf itself with `prover.userLeaf(owner, ukx)`.
 4. A `USERS` holder adds the leaf, directly or by signing for the [registrar](/contracts/registrar/), which lets anyone submit the registration.
 
 ```ts
