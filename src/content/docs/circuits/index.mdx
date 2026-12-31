@@ -7,6 +7,7 @@ sidebar:
 ---
 
 import RuledIndex from "../../../components/RuledIndex.astro";
+import { publicInputVectors } from "../../../data/links";
 
 MIST has one circuit, the spend. Every private payment, withdrawal and public spend is a proof of the same statement, made on the user's device and checked by `MistSpendVerifier` on-chain. Deposits take no proof.
 
@@ -48,6 +49,6 @@ The circuit does not check whether a nullifier was already spent; the Chamber do
   ]}
 />
 
-## Source
+## Check an implementation
 
-The circuit is [`mist-circuit/src/spend.rs`](https://github.com/mistcash/core/blob/2d6d4929db9ebdd3d9e3dadf65bb20fd77415621/stwo-circuits/crates/mist-circuit/src/spend.rs) in core. The hashes, trees, messages and public inputs it uses are in [`mist-protocol`](https://github.com/mistcash/core/tree/2d6d4929db9ebdd3d9e3dadf65bb20fd77415621/stwo-circuits/crates/mist-protocol/src). The Rust and Solidity suites check the same [vectors](https://github.com/mistcash/core/blob/2d6d4929db9ebdd3d9e3dadf65bb20fd77415621/testdata/stwo/protocol_vectors.json) for note hashes, nullifiers and encoded public inputs.
+The SDK repository publishes <a href={publicInputVectors}>vectors</a> of four spends, each with its public inputs and their 568 encoded bytes.

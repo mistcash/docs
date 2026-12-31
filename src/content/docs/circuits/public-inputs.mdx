@@ -5,6 +5,8 @@ sidebar:
   order: 2
 ---
 
+import { publicInputVectors } from "../../../data/links";
+
 A proof is bound to 568 public bytes. The caller passes `Chamber.handleZkp` a typed `SpendInputs` struct and 216 bytes of auditor data, and the Chamber packs both into the bytes the verifier checks.
 
 ## The struct
@@ -42,7 +44,7 @@ struct SpendInputs {
 
 ## Encoding
 
-[`SpendInputsCodec.encode`](https://github.com/mistcash/core/blob/2d6d4929db9ebdd3d9e3dadf65bb20fd77415621/contracts/lib/SpendInputs.sol) writes the struct and the auditor data in this order. The Rust [encoder](https://github.com/mistcash/core/blob/2d6d4929db9ebdd3d9e3dadf65bb20fd77415621/stwo-circuits/crates/mist-protocol/src/public_inputs.rs) and the SDK's `encodeStarkPublic` write the same bytes.
+The Chamber writes the struct and the auditor data in this order. The prover and the SDK's `encodeStarkPublic` write the same bytes, and `decodeStarkPublic` reads them back. Another implementation can check itself against the <a href={publicInputVectors}>vectors</a> in the SDK repository.
 
 | Byte offset | Encoding |
 | --- | --- |

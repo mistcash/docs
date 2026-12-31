@@ -5,7 +5,7 @@ sidebar:
   order: 3
 ---
 
-A note is a commitment to an owner, an asset and an amount, held under one Chamber and one Reserve. Every hash in it is BLAKE2b, and the circuit, the Rust prover and the Solidity library compute the same values.
+A note is a commitment to an owner, an asset and an amount, held under one Chamber and one Reserve. Every hash in it is BLAKE2b, and the circuit, the prover and the contracts compute the same values.
 
 ## Fields
 
@@ -86,6 +86,4 @@ Each tag starts BLAKE2b from a different state, which keeps the uses apart. The 
 
 ### On-chain
 
-[`MistHash.sol`](https://github.com/mistcash/core/blob/2d6d4929db9ebdd3d9e3dadf65bb20fd77415621/contracts/lib/MistHash.sol) computes each hash with one call to the EIP-152 precompile at `0x09`. `Chamber.initialize` reverts with `Blake2bUnavailable` unless the precompile returns a known answer, so a Chamber runs only on a chain that has it.
-
-The shared [hash vectors](https://github.com/mistcash/core/blob/2d6d4929db9ebdd3d9e3dadf65bb20fd77415621/testdata/stwo/hash_vectors.json) and [protocol vectors](https://github.com/mistcash/core/blob/2d6d4929db9ebdd3d9e3dadf65bb20fd77415621/testdata/stwo/protocol_vectors.json) let another implementation check its results.
+The Chamber and each Reserve compute each hash with one call to the EIP-152 precompile at `0x09`. `Chamber.initialize` reverts with `Blake2bUnavailable` unless the precompile returns a known answer, so a Chamber runs only on a chain that has it.

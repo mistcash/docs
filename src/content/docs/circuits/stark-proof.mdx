@@ -5,7 +5,7 @@ sidebar:
   order: 6
 ---
 
-Each spend is proven with a Circle STARK, made with [STwo](https://github.com/starkware-libs/stwo). The [Rust prover](https://github.com/mistcash/core/blob/2d6d4929db9ebdd3d9e3dadf65bb20fd77415621/stwo-circuits/README.md) runs natively or as WebAssembly in a browser, and the Solidity contract `MistSpendVerifier` checks the proof on-chain. STARKs rest on hash functions and need no trusted setup.
+Each spend is proven with a Circle STARK, made with [STwo](https://github.com/starkware-libs/stwo). The prover is written in Rust. It runs natively or as WebAssembly in a browser, and the Solidity contract `MistSpendVerifier` checks the proof on-chain. STARKs rest on hash functions and need no trusted setup.
 
 :::note[Review status]
 Independent review of the constraints, the masking, the proof parameters and the verifier is pending. Use mock assets only.
@@ -25,11 +25,11 @@ A Keccak-256 transcript supplies the randomness. It absorbs the proof parameters
 
 **Masking.** Random padding rows in every component and fresh randomness in every proof are designed to hide the private inputs from the values a proof opens. The component sizes never depend on the spend.
 
-The Rust circuit generates the Solidity verifier's constants and constraint program, and shared [vectors](https://github.com/mistcash/core/blob/2d6d4929db9ebdd3d9e3dadf65bb20fd77415621/testdata/README.md) keep the two in step.
+The Rust circuit generates the Solidity verifier's constants and constraint program, so prover and verifier come from one source.
 
 ## Profile
 
-A [profile](https://github.com/mistcash/core/blob/2d6d4929db9ebdd3d9e3dadf65bb20fd77415621/stwo-circuits/crates/mist-air/src/profiles.rs) fixes every proof parameter. A verifier accepts proofs of one profile, and the prover must use the same one. `P100` is the only named profile.
+A profile fixes every proof parameter. A verifier accepts proofs of one profile, and the prover must use the same one. `P100` is the only named profile. The SDK exports its values as `starkProfiles.P100`.
 
 | Parameter | `P100` |
 | --- | --- |
@@ -45,7 +45,7 @@ A [profile](https://github.com/mistcash/core/blob/2d6d4929db9ebdd3d9e3dadf65bb20
 
 ## On-chain verifier
 
-[`MistSpendVerifier`](https://github.com/mistcash/core/blob/2d6d4929db9ebdd3d9e3dadf65bb20fd77415621/contracts/src/verifier/MistSpendVerifier.sol) implements one call for the Chamber:
+`MistSpendVerifier` implements one call for the Chamber:
 
 ```solidity
 function verifySpend(bytes calldata proof, bytes calldata publicInputs) external view;
@@ -64,7 +64,7 @@ It returns for a valid proof and reverts for any other. The work is split betwee
 
 ### Size and gas
 
-Measured over the five `P100` fixtures in core:
+Measured over five sample `P100` proofs:
 
 | Measure | Range |
 | --- | --- |
@@ -73,15 +73,26 @@ Measured over the five `P100` fixtures in core:
 
 A whole `Chamber.handleZkp` spend costs about 8 million gas.
 
+The SDK exports the verifier's ABI, with every error of the modules, as `starkMistSpendVerifierAbi`.
+
 ## Check a spend locally
 
-The `mist` command line builds a witness, proves, verifies and encodes a spend from JSON files. Its checks run from a [core checkout](https://github.com/mistcash/core) with [rustup](https://rustup.rs), which installs the pinned toolchain:
+The [SDK](/sdk/install/) runs the prover and the Rust verifier as WebAssembly, so a spend can be checked before it is sent:
 
-```sh
-cd core/stwo-circuits
-cargo test --locked --release -p mist-cli --test cli
+```ts
+import { encodeStarkPublic, type SpendRequest, type StarkProver } from "@mistcash/sdk";
+
+export async function checkSpend(prover: StarkProver, request: SpendRequest) {
+  // The public inputs, computed and checked against the circuit without a proof.
+  const preview = await prover.preview(request);
+  const { proof } = await prover.prove(request);
+  const { valid } = await prover.verify(proof);
+
+  // Another recipient changes the public bytes, so the same proof is invalid.
+  const public_inputs = { ...proof.public_inputs, withdraw_to: "0x00000000000000000000000000000000000000ee" as const };
+  const redirected = await prover.verify({ ...proof, public_inputs, pi_bytes: encodeStarkPublic(public_inputs) });
+  return { preview, valid, redirectedValid: redirected.valid };
+}
 ```
 
-They spend notes worth 100 and 50 units into notes worth 120 and 30, prove the spend at `P100` and encode it for Solidity. The Rust verifier must accept the original and reject each copy with a changed withdrawal recipient, public byte or proof byte, and the key holder must recover the message. They also check that a key needs registration only while the Reserve requires it, and that a public spend requires consent and publishes the expected plaintext.
-
-To run every user flow against the contracts on a local chain, follow core's [end-to-end runner](https://github.com/mistcash/core/blob/2d6d4929db9ebdd3d9e3dadf65bb20fd77415621/e2e/README.md).
+For an honest request, `valid` is true and `redirectedValid` is false. `prover.prove` already verifies the proof before it returns it. [Transfers and withdrawals](/sdk/transfers/#build-a-request) builds the request, and the [quick start](/sdk/quick-start/) runs a whole payment on a local chain.

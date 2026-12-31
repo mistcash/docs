@@ -53,9 +53,8 @@ In a spend, the index and the siblings are private inputs. The proof publishes t
 | --- | --- |
 | `Chamber.merkleProof(index)` | The 30 siblings of the note at global index `index`, against the current root of that note's transactions tree |
 | `Reserve.registeredUserProof(index)` | The 30 siblings of the user leaf at `index`, against the Reserve's users root |
-| [`mist-protocol/src/merkle4.rs`](https://github.com/mistcash/core/blob/2d6d4929db9ebdd3d9e3dadf65bb20fd77415621/stwo-circuits/crates/mist-protocol/src/merkle4.rs) | The Rust tree. The prover takes each tree as its list of leaves and builds the proofs itself |
 
-The contracts return a flat array, three siblings per level from the leaves up, with the path's own slot left out. A prover builds the zkState proof from the tree's leaves, which `zkStateLeaf` and events publish.
+The contracts return a flat array, three siblings per level from the leaves up, with the path's own slot left out. The SDK's prover takes each tree as its list of leaves, which [`readStarkState`](/sdk/transfers/#read-the-state) reads from events, and builds every proof itself.
 
 ## Zero leaves
 
