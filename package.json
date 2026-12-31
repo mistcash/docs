@@ -27,7 +27,7 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
-    "@mistcash/sdk": "https://codeload.github.com/mistcash/sdk/tar.gz/8d78dae2bec8bd41b9d044437cdd268088a17e54",
+    "@mistcash/sdk": "https://codeload.github.com/mistcash/sdk/tar.gz/9c11a3fbc99417ce54169aecfbcf2ec041294cef",
     "@types/node": "^22.20.8",
     "linkinator": "^6.3.0",
     "typescript": "^6.0.3",
