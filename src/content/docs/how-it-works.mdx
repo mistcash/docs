@@ -85,7 +85,7 @@ Every spend publishes a 216-byte message about itself. The Reserve's registratio
 | Private, with a fresh random key | Where registration is off | Whoever the sender gives the key to |
 | Public | At every Reserve | Everyone |
 
-The two private kinds publish data of the same form. A removed or unregistered holder can always leave with a public spend. [Reserve messaging](/circuits/reserve-messaging/) gives the message and the key.
+The two private kinds publish data of the same form. A removed or unregistered holder can leave with a public spend, under the same caps, fees and pauses as any withdrawal. [Reserve messaging](/circuits/reserve-messaging/) gives the message and the key.
 
 ## Who sees what
 
@@ -95,7 +95,7 @@ What a party sees depends on its position: an observer reads only the public rec
 | --- | --- | --- |
 | Observer: anyone reading the chain | Deposits: depositor, Reserve, asset and amount. For a private spend: both nullifiers, both new note hashes, both tree roots, `authDone`, `txPayload`, the encrypted message, the owner if it is a wallet or contract, and any withdrawal's amount, asset, Reserve and recipient | Which notes were spent, how the outputs split the value, the output owners, and the asset, amounts and Reserve of a payment that withdraws nothing |
 | Key holder: whoever holds the members' keys at a Reserve that requires registration | For each member's private spend: the sender, the hashes of the notes it consumed, the asset, both output amounts and both output owner commitments | Who the recipients are: they appear as commitments. The key holder recognises a recipient who is also a member once that member spends the note |
-| Reviewer: an outside party handed one payment's key | That payment's consumed note hashes, asset, output amounts and output owner commitments | Every other payment, and the sender |
+| Reviewer: an outside party handed one payment's key | That payment's consumed note hashes, asset, output amounts and output owner commitments. The Reserve can be worked out too, by checking the new note hashes against each registered Reserve. | Every other payment, and the sender |
 
 A payment inside MIST hides among the notes of every Reserve, because they share the transactions trees. A withdrawal names its Reserve, so it hides among that Reserve's notes.
 
@@ -103,7 +103,7 @@ A payment inside MIST hides among the notes of every Reserve, because they share
 
 - Deposits and withdrawals are public.
 - A wallet or contract owner is public on every spend of its notes.
-- A public spend names its sender and the notes it consumed, so it links to the spend or deposit that created them.
+- A public spend names its sender and the notes it consumed, so it links to the spend or deposit that created them. It also lets anyone work out the Reserve.
 - The protocol does not deliver notes. The sender hands the recipient the note's details outside the chain.
 - Registration signatures are ECDSA, or ERC-1271 for a contract signer. Messages are encrypted with a hash-based stream cipher under a key from an off-chain key exchange, which each Reserve chooses.
 - A relayer is paid from a withdrawal, which reveals the withdrawal's asset, Reserve and amount. See [Relay middleware](/guides/relay-middleware/#what-a-relayed-spend-reveals).

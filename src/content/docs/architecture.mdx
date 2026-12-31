@@ -82,7 +82,7 @@ The spend circuit does no elliptic-curve operations, and no MIST protocol key li
 
 - One zkState root covers every Reserve, so a registration, removal or metadata update at any Reserve replaces it. The superseded root stays valid for 10 minutes, so a proof in flight survives a change inside that window. Turning registration on is the exception: it retires every superseded root at once, at every Reserve, because those roots let a spend at that Reserve skip registration.
 - A removal takes effect after the window: a removed user stays provable until the last root that holds their leaf expires, at most 10 minutes.
-- At a Reserve that requires registration, a holder without a registered key can only make public spends, which disclose the sender, the notes, the amounts and the asset.
+- At a Reserve that requires registration, a holder without a registered key can only make public spends, which disclose the sender, the notes, the amounts and the asset, and let anyone work out the Reserve.
 - Inputs come from one tree. A spend proves both real inputs against one transactions root, so it cannot combine notes from different trees; to merge them, the owner first spends one note with a dummy second input, which lands its outputs in the current tree.
 - There is no solvency ledger. The circuit's conservation rule and each Reserve's own balance bound what can leave, and a Reserve must list only plain assets: never rebasing, fee-on-transfer, blocklisting or upgradeable ones.
 - The contracts need the BLAKE2b precompile at `0x09`. A Chamber cannot be initialised on a chain without it.

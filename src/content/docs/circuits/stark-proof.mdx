@@ -23,7 +23,7 @@ The [spend circuit](/circuits/spend/) is a fixed list of gates over 64-bit words
 
 A Keccak-256 transcript supplies the randomness. It absorbs the proof parameters and all 568 [public bytes](/circuits/public-inputs/) before the first commitment, so a proof is valid for those bytes alone.
 
-**Masking.** Random padding rows in every component and fresh randomness in every proof hide the private inputs from the values a proof opens. The component sizes never depend on the spend.
+**Masking.** Random padding rows in every component and fresh randomness in every proof are designed to hide the private inputs from the values a proof opens. The component sizes never depend on the spend.
 
 The Rust circuit generates the Solidity verifier's constants and constraint program, and shared [vectors](https://github.com/mistcash/core/blob/2d6d4929db9ebdd3d9e3dadf65bb20fd77415621/testdata/README.md) keep the two in step.
 

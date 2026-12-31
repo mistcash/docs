@@ -80,7 +80,7 @@ The prover and the verifier absorb all 568 bytes into the proof's Keccak-256 tra
 | To | Learns | Does not learn |
 | --- | --- | --- |
 | Any observer of a private spend | Both nullifiers and both new note hashes. Both roots. `authDone`, and `owner` when a wallet or contract authorised the spend. Whether a withdrawal happened, and its amount, asset, Reserve and recipient. The identifier and the encrypted message. Whatever is in `txPayload` | Which notes were spent. How the outputs split the value. The asset, amounts and Reserve of a payment that withdraws nothing. Who owns the new notes. Whether an input was a dummy |
-| Any observer of a public spend | All of the above, the sender, both input note hashes, both output owner commitments, both output amounts and the asset | Who the recipients are: they appear only as owner commitments |
-| The holder of a private spend's key | Both input note hashes, the asset, both output owner commitments and both output amounts. With a registered key, which member sent it | Who the recipients are |
+| Any observer of a public spend | All of the above, the sender, both input note hashes, both output owner commitments, both output amounts and the asset. The Reserve can be worked out too, by checking the new note hashes against each registered Reserve. | Who the recipients are: they appear only as owner commitments. A recipient who later makes a public spend of the note is identified |
+| The holder of a private spend's key | Both input note hashes, the asset, both output owner commitments and both output amounts. The Reserve, worked out the same way. With a registered key, which member sent it | Who the recipients are. The key holder recognises a recipient who is also a member once that member spends the note |
 
 A private payment inside MIST hides among the notes of every Reserve because the transactions tree is shared, whereas a withdrawal reveals its Reserve and so hides only among that Reserve's notes.

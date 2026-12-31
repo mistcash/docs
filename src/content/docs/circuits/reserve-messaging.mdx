@@ -65,6 +65,8 @@ ciphertext   = message XOR keystream[0..184]
 - **The identifier** is `privateTxKey`. The Chamber files each spend under it once, across every Reserve.
 - **The message** is the 184 bytes of [auditor data](/circuits/public-inputs/#auditor-data) after the identifier: both input note hashes, both output owner commitments, both output amounts and the asset.
 
+The same key and index give the same keystream, so two different messages under one index can reveal each other. A sender counts an index as used once a proof made with it leaves the device, whether or not the spend settles.
+
 <Moves
   label="Reserve messaging in three steps. Key: the shared secret and a key index give a key for this message, never published. Stream: three hashes of the key give the keystream. Published: the identifier, followed by the encrypted message."
   caption="One message. The coral cell is the identifier, the value the key holder searches for. The identifier and the ciphertext are the last 216 public bytes of the spend."
@@ -90,7 +92,7 @@ The circuit computes the message and its encryption from the spend's own private
 A sender can transfer or withdraw without a key at any Reserve. The proof checks each real input against the transactions tree and conserves value as in any spend. It requires one owner for both inputs, a dummy included, and publishes that owner. The identifier is zero and the message is in plaintext.
 
 :::caution[Public payment details remain on-chain]
-A public spend reveals the sender, the hashes of both spent notes, both output owner commitments, both output amounts and the asset. The sender appears as a wallet address, contract address or MIST Address. Recipients appear only as owner commitments. The owner's secret and every note's blinding stay private.
+A public spend reveals the sender, the hashes of both spent notes, both output owner commitments, both output amounts and the asset. The Reserve can be worked out too, by checking the new note hashes against each registered Reserve. The sender appears as a wallet address, contract address or MIST Address. Recipients appear only as owner commitments. The owner's secret and every note's blinding stay private.
 :::
 
 The Chamber emits `PublicTransfer(owner, newNote1, newNote2, plaintext)` for a public spend and `PrivateTransfer(privateTxKey, newNote1, newNote2, auditorData)` for a private one. It never files the zero identifier, so any number of public spends can settle.
@@ -101,11 +103,11 @@ The key holder holds each member's `ukx`. For each member and each key index fro
 
 | The key holder learns | The key holder does not learn |
 | --- | --- |
-| Which member sent the spend, the notes it consumed, the asset, both output owner commitments and both output amounts | Who the recipients are: they appear only as owner commitments |
+| Which member sent the spend, the notes it consumed, the asset, both output owner commitments and both output amounts | Who the recipients are: they appear only as owner commitments. The key holder recognises a recipient who is also a member once that member spends the note |
 
 The consumed note hashes let the key holder follow value from one member spend to the next.
 
-Handing one spend's `k` to a reviewer reveals that spend only, because recovering `ukx` from `k` is a preimage problem. The message is not addressed to the recipient, who learns of the note from the sender.
+Handing one spend's `k` to a reviewer reveals that spend and its Reserve only, because recovering `ukx` from `k` is a preimage problem. The message is not addressed to the recipient, who learns of the note from the sender.
 
 ## Limits
 
