@@ -1,0 +1,87 @@
+---
+title: The STARK proof
+description: "How STwo proves a MIST spend: the constraint system, masking, the P100 profile and its security estimate, the on-chain verifier, proof size and gas, and local checks."
+sidebar:
+  order: 6
+---
+
+Each spend is proven with a Circle STARK, made with [STwo](https://github.com/starkware-libs/stwo). The [Rust prover](https://github.com/mistcash/core/blob/363406adddb3e1d9783826b936b64b494c4f5ea2/stwo-circuits/README.md) runs natively or as WebAssembly in a browser, and the Solidity contract `MistSpendVerifier` checks the proof on-chain. STARKs rest on hash functions and need no trusted setup.
+
+:::note[Review status]
+Independent review of the constraints, the masking, the proof parameters and the verifier is pending. Use mock assets only.
+:::
+
+## From the circuit to a proof
+
+The [spend circuit](/circuits/spend/) is a fixed list of gates over 64-bit words, the same for every spend. Most of it is hashing: one spend computes 58 BLAKE2b compressions. The prover works in five steps:
+
+1. Fill a table, the trace, with the values of every gate. Four components hold it: BLAKE2b steps, private input words, logic gates and a byte lookup table.
+2. Commit to the trace with Merkle trees over Keccak-256.
+3. Combine the constraints into one polynomial. Lookups tie each word's producer to its consumers across the components.
+4. Open the polynomials at a random point outside the trace.
+5. Prove with FRI that the committed polynomials have low degree, by opening them at 19 random positions.
+
+A Keccak-256 transcript supplies the randomness. It absorbs the proof parameters and all 568 [public bytes](/circuits/public-inputs/) before the first commitment, so a proof is valid for those bytes alone.
+
+**Masking.** Random padding rows in every component and fresh randomness in every proof hide the private inputs from the values a proof opens. The component sizes never depend on the spend.
+
+The Rust circuit generates the Solidity verifier's constants and constraint program, and shared [vectors](https://github.com/mistcash/core/blob/363406adddb3e1d9783826b936b64b494c4f5ea2/testdata/README.md) keep the two in step.
+
+## Profile
+
+A [profile](https://github.com/mistcash/core/blob/363406adddb3e1d9783826b936b64b494c4f5ea2/stwo-circuits/crates/mist-air/src/profiles.rs) fixes every proof parameter. A verifier accepts proofs of one profile, and the prover must use the same one. `P100` is the only named profile.
+
+| Parameter | `P100` |
+| --- | --- |
+| Blowup | 16 |
+| FRI queries | 19 |
+| FRI fold | 8 per layer, down to a last layer below degree 16 |
+| Proof of work before the queries | 24 bits |
+| Proof of work in the interaction and composition rounds | 0 bits. The verifier accepts only the nonce 0 |
+| Padding rows | 128 |
+| STwo's `security_bits` | 100 |
+
+`security_bits` is STwo's own estimate for the FRI query stage, `pow_bits + log_blowup_factor × n_queries`. It rests on a conjecture about FRI and does not cover the rest of the protocol, so it is not an end-to-end security level.
+
+## On-chain verifier
+
+[`MistSpendVerifier`](https://github.com/mistcash/core/blob/363406adddb3e1d9783826b936b64b494c4f5ea2/contracts/src/verifier/MistSpendVerifier.sol) implements one call for the Chamber:
+
+```solidity
+function verifySpend(bytes calldata proof, bytes calldata publicInputs) external view;
+```
+
+It returns for a valid proof and reverts for any other. The work is split between the verifier and three stateless modules, each called with `STATICCALL` after a check of its code hash:
+
+| Contract | Checks |
+| --- | --- |
+| `MistSpendVerifier` | The transcript, the round nonces and the final lookup balance against the public bytes |
+| `SpendAirModule` | The constraints at the random point |
+| `StwoPcsModule` | The openings of each committed tree |
+| `StwoFriModule` | The FRI queries |
+
+[Verifier and deployment](/contracts/verifier-and-deployment/) covers how to identify a verifier and replace it.
+
+### Size and gas
+
+Measured over the five `P100` fixtures in core:
+
+| Measure | Range |
+| --- | --- |
+| Proof size | 83,068 to 87,116 bytes |
+| Gas of a direct `verifySpend` transaction, calldata included | 6.72M to 6.88M |
+
+A whole `Chamber.handleZkp` spend costs about 8 million gas.
+
+## Check a spend locally
+
+The `mist` command line builds a witness, proves, verifies and encodes a spend from JSON files. Its checks run from a [core checkout](https://github.com/mistcash/core) with [rustup](https://rustup.rs), which installs the pinned toolchain:
+
+```sh
+cd core/stwo-circuits
+cargo test --locked --release -p mist-cli --test cli
+```
+
+They spend notes worth 100 and 50 units into notes worth 120 and 30, prove the spend at `P100` and encode it for Solidity. The Rust verifier must accept the original and reject each copy with a changed withdrawal recipient, public byte or proof byte, and the key holder must recover the message. They also check that a key needs registration only while the Reserve requires it, and that a public spend requires consent and publishes the expected plaintext.
+
+To run every user flow against the contracts on a local chain, follow core's [end-to-end runner](https://github.com/mistcash/core/blob/363406adddb3e1d9783826b936b64b494c4f5ea2/e2e/README.md).

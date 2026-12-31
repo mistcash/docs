@@ -1,6 +1,6 @@
 ---
 title: Circuits
-description: "The shape, public inputs and checks of PrimaryTransactionCircuit, the Groth16 circuit used in published MIST deployments."
+description: "The MIST spend circuit: one statement for every private payment, withdrawal and public spend, proven as a STARK and bound to 568 public bytes."
 sidebar:
   label: Circuits overview
   order: 0
@@ -8,88 +8,46 @@ sidebar:
 
 import RuledIndex from "../../../components/RuledIndex.astro";
 
-The [Groth16 deployments](/contracts/deployments/#groth16) use one Groth16 proof per spend. The Go prover uses gnark to prove `PrimaryTransactionCircuit` over BN254.
-
-This circuit and the [STARK spend circuit](/circuits/stark-spends/) both require the input amounts to equal the output amounts plus any withdrawal.
+MIST has one circuit, the spend. Every private payment, withdrawal and public spend is a proof of the same statement, made on the user's device and checked by `MistSpendVerifier` on-chain. Deposits take no proof.
 
 ## Shape
 
-A spend has two input notes and two output notes, and at least one input must be real. A zero-amount dummy note pads a spend that has only one real input or output.
+A spend has two input notes and two output notes, and at least one input must be real. A zero-amount dummy note pads a spend that has only one real input or output. What the inputs hold and the outputs do not is the withdrawal.
 
-The private inputs are the transaction's `chamber` and `reserve`, the two input notes with their Merkle proofs, the two output notes as owner commitments and amounts, and the witnesses for Reserve messaging.
-
-## Public inputs
-
-The Chamber decodes the public inputs in the order below. The count and order are a contract between the circuit and `Chamber.sol`, so changing either changes the verifier.
-
-| # | Input | Meaning |
-| --- | --- | --- |
-| 1 | `nullifier_1` | Nullifier of the first spent note |
-| 2 | `nullifier_2` | Nullifier of the second spent note |
-| 3 | `new_note_1` | First new note hash to append |
-| 4 | `new_note_2` | Second new note hash to append |
-| 5 | `transactions_root` | The transactions-tree root the inputs are proven against |
-| 6 | `state_root` | The zkState root, shared by every Reserve. The Chamber accepts the current root, and a superseded one for 10 minutes |
-| 7 | `withdraw_amount` | The optional withdrawal amount, zero without one |
-| 8 | `withdraw_asset` | The asset withdrawn |
-| 9 | `withdraw_reserve` | The Reserve that pays out |
-| 10 | `withdraw_to` | The public recipient |
-| 11 | `tx_payload` | Free payload, for middleware |
-| 12 | `owner` | The transaction owner |
-| 13 | `auth_done` | Whether the proof (1) or the caller (0) authorised the spend |
-| 14 | `auditor_commitments` | The fold of the commitments the spend publishes |
+| Part | Contents |
+| --- | --- |
+| Private inputs | The Chamber ID, the Reserve and the asset, the two input notes with their owners' secrets and Merkle proofs, the two outputs as owner commitments and amounts, the Reserve's zkState leaf with its proof, and the sender's message key with its registration proof |
+| Public inputs | 568 bytes: nullifiers, new note hashes, roots, the withdrawal, a free payload, the owner and the message |
 
 ## What the circuit checks
 
-The circuit asserts these rules on every spend:
-
 | Rule | What the circuit asserts |
 | --- | --- |
-| Range | Every amount is decomposed to 120 bits, so the conservation sum cannot wrap around the field |
-| Conservation | The input amounts equal the output amounts plus `withdraw_amount` |
-| Membership and nullifiers | Each real input is in `transactions_root`, and its nullifier is derived from the note |
-| Nullifier distinctness | `nullifier_1` differs from `nullifier_2`, so one note cannot fill both inputs |
-| One asset, one custody | A spend moves one asset, and every note commits under the same `H2(chamber, reserve)`, by construction |
-| Owner authorisation | With `auth_done = 1`, each input's owner is `H2(owner_secret, "owner")`. With `auth_done = 0`, both inputs share one owner and it equals the public `owner` |
-| Withdrawal pinning | `withdraw_asset` and `withdraw_reserve` are zero without a withdrawal, and the spend's own asset and Reserve with one |
-| Reserve state | The Reserve's zkState leaf is in `state_root` on every spend |
-| Reserve messaging | At a Reserve with registered users, the sender is a member and the spend publishes its details encrypted for the key holder |
+| Range | Every amount is below 2^120 |
+| Conservation | The input amounts equal the output amounts plus the withdrawal |
+| Membership and nullifiers | Each real input is in the tree at `transactionsRoot`, and each nullifier is derived from its note |
+| One asset, one custody | Both inputs, both outputs and the withdrawal share one asset, one Chamber and one Reserve |
+| Owner authorisation | With `authDone`, the prover knows the secret behind each input's owner. Without it, both inputs belong to the public `owner` |
+| Withdrawal pinning | The withdrawn asset and Reserve are the spend's own, or zero without a withdrawal |
+| Reserve state | The Reserve's zkState leaf is in the tree at `stateRoot` |
+| Message | The spend's message describes its input notes and outputs, encrypted under the sender's key or in plaintext on a public spend |
+| Registration | At a Reserve that requires registration, the key of a private spend is registered for the sender |
 
 The circuit does not check whether a nullifier was already spent; the Chamber does, when it settles the spend.
-
-:::caution[Soundness]
-A witness that solves does not show that a circuit is sound. Every public input must carry a non-zero coefficient in some constraint; otherwise it can be rewritten in calldata without invalidating the proof.
-:::
-
-## Cost
-
-Costs are R1CS constraint counts, as recorded in the constraint snapshot that core commits.
-
-| Operation | Constraints |
-| --- | --- |
-| `H2`, Poseidon2 of two elements | 217 |
-| `H3`, of three elements | 241 |
-| `H4`, of four elements | 265 |
-| One Merkle node | 283 |
-| One Merkle membership lookup | 2,821 |
-
-## Planned
-
-Three circuit changes are not built: a relayer fee leg, exit spends that let any owner leave a Reserve, and sequential messaging identifiers. Each lands as its own circuit version.
 
 ## Detailed pages
 
 <RuledIndex
   items={[
-    { href: "/circuits/spend/", title: "What a spend proves", body: "The 2-in/2-out shape, dummy notes, every rule the circuit asserts, the two authorisation modes and withdrawal binding." },
-    { href: "/circuits/public-inputs/", title: "Public inputs", body: "All 14 public inputs in order, their encoding and binding, and what one spend reveals." },
-    { href: "/circuits/notes-and-hashes/", title: "Notes and hashes", body: "Chamber ID, custody binding, owner commitment, note hash, nullifier and the Poseidon2 parameters." },
-    { href: "/circuits/merkle-trees/", title: "Merkle trees", body: "The 4-ary HM4 tree, prover-ordered insertion, the 30-element proof and the three trees that use it." },
-    { href: "/circuits/reserve-messaging/", title: "Reserve messaging", body: "The zkState leaf, the users tree, the Hash-and-Add keystream, privateTxKey and the six commitments." },
-    { href: "/circuits/constraints-and-setup/", title: "Constraints and trusted setup", body: "The measured constraint count, the proof system and the single-party setup." },
+    { href: "/circuits/spend/", title: "What a spend proves", body: "The 2-in/2-out shape, dummy notes, every rule, the two authorisation modes and withdrawal binding." },
+    { href: "/circuits/public-inputs/", title: "Public inputs", body: "The 568 public bytes, their encoding and binding, and what one spend reveals." },
+    { href: "/circuits/notes-and-hashes/", title: "Notes and hashes", body: "The BLAKE2b domains, Chamber ID, custody, owner commitment, note hash and nullifier." },
+    { href: "/circuits/merkle-trees/", title: "Merkle trees", body: "The positional 4-ary tree, the 30-sibling proof and the three trees that use it." },
+    { href: "/circuits/reserve-messaging/", title: "Reserve messaging", body: "Registration, the message key, the encrypted message, public spends and decryption." },
+    { href: "/circuits/stark-proof/", title: "The STARK proof", body: "How STwo proves the circuit, the P100 profile, the on-chain verifier and local checks." },
   ]}
 />
 
 ## Source
 
-The Groth16 sources are in core at [`ead766c`](https://github.com/mistcash/core/tree/ead766cef94d2821ba7474784864e40dba986d40). The circuit is [`circuits/src/primary.go`](https://github.com/mistcash/core/blob/ead766cef94d2821ba7474784864e40dba986d40/circuits/src/primary.go), its Poseidon2 and Merkle gadgets are in `circuits/gadgets`, and the native reference implementations are in `circuits/lib`.
+The circuit is [`mist-circuit/src/spend.rs`](https://github.com/mistcash/core/blob/363406adddb3e1d9783826b936b64b494c4f5ea2/stwo-circuits/crates/mist-circuit/src/spend.rs) in core. The hashes, trees, messages and public inputs it uses are in [`mist-protocol`](https://github.com/mistcash/core/tree/363406adddb3e1d9783826b936b64b494c4f5ea2/stwo-circuits/crates/mist-protocol/src). The Rust and Solidity suites check the same [vectors](https://github.com/mistcash/core/blob/363406adddb3e1d9783826b936b64b494c4f5ea2/testdata/stwo/protocol_vectors.json) for note hashes, nullifiers and encoded public inputs.

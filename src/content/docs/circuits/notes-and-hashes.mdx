@@ -1,55 +1,45 @@
 ---
 title: Notes and hashes
-description: "The MIST note model: Chamber ID, custody binding, owner commitment, note hash and nullifier, the two owner types, and the Poseidon2 parameters behind every hash."
+description: "The MIST note model: Chamber ID, custody, owner commitment, note hash and nullifier, the two owner types, and the BLAKE2b domain behind every hash."
 sidebar:
   order: 3
 ---
 
-A note is a commitment to an owner, an asset and an amount, held under one Chamber and one Reserve. Every hash in it is Poseidon2 over the BN254 scalar field, and the circuit, the native Go helpers and the Solidity library compute the same values.
+A note is a commitment to an owner, an asset and an amount, held under one Chamber and one Reserve. Every hash in it is BLAKE2b, and the circuit, the Rust prover and the Solidity library compute the same values.
 
 ## Fields
 
 | Field | Contents |
 | --- | --- |
-| `chamber` | The Chamber ID, not the bare Chamber address |
+| `chamberId` | The Chamber ID, not the bare Chamber address |
 | `reserve` | The Reserve contract address |
-| `blinding` | A random nonce, the note's spending secret |
+| `blinding` | 32 random bytes |
 | `owner` | A wallet or contract address, or a MIST Address |
 | `asset` | The ERC-20 contract address |
-| `amount` | Below 2^120. The circuit range-checks it and `Chamber.deposit` requires it |
-
-Addresses enter the field as left-padded big-endian `uint160` values with no reduction, and because a 160-bit value is smaller than the field, nothing wraps.
-
-## Chamber ID
-
-Two chains can host a Chamber at the same address, so a note names its Chamber by ID:
-
-```text
-chamber = H2(chainId, chamberAddress)
-```
-
-The Chamber computes the ID once, from its proxy address, when it is initialized, and stores it as `chamberId`. The chain ID is frozen at deployment and upgrades keep it.
+| `amount` | Below 2^120 |
 
 ## Note hash and nullifier
 
-Four values derive from a note's fields:
+Five values derive from a note's fields:
 
 ```text
-custody         = H2(chamber, reserve)
-ownerCommitment = H2(blinding, owner)
-noteHash        = H4(custody, ownerCommitment, asset, amount)
-nullifier       = H4(custody, H2(blinding + 1, owner), asset, amount)
+chamberId       = H_chamber(chainId ‖ chamberAddress)
+custody         = H_custody(chamberId ‖ reserve)
+ownerCommitment = H_ownercm(blinding ‖ owner)
+note            = H_note(custody ‖ ownerCommitment ‖ amount ‖ asset)
+nullifier       = H_nullify(blinding ‖ note)
 ```
 
-- **Custody binding.** `H2(chamber, reserve)` locks the note to one Chamber and one Reserve, the only instances that can move it. In the circuit, `chamber` and `reserve` are private inputs of the whole spend, so the binding is computed once for all four notes.
-- **Owner commitment.** `H2(blinding, owner)` hides the recipient. Whoever creates a note needs only the commitment, never the recipient's blinding or owner: `Chamber.deposit` takes it as an argument and requires it to be below the field order, and the circuit takes each output as an owner commitment and an amount.
-- **Note hash.** The leaf appended to the transactions tree. `Chamber.hashNote(chamber_, reserve_, ownerCommitment_, asset_, amount_)` computes it on-chain. A deposited note hashes the amount the Reserve actually received less the Reserve's fee, not the amount requested.
-- **Nullifier.** The note hash with the blinding increased by one. A spend publishes it and the Chamber records it as spent.
+- **Chamber ID.** Two chains can host a Chamber at the same address, so a note names its Chamber by a hash of both. The Chamber computes `chamberId` once, from its proxy address, when it is initialised. Upgrades keep it.
+- **Custody.** The hash locks the note to one Chamber and one Reserve, the only instances that can move it.
+- **Owner commitment.** The hash hides the recipient. Whoever creates a note needs only the commitment, never the recipient's blinding or owner: `Chamber.deposit` takes it as an argument, and the circuit takes each output as an owner commitment and an amount.
+- **Note hash.** The leaf appended to the transactions tree. `Chamber.hashNote(chamber_, reserve_, ownerCommitment_, asset_, amount_)` computes it on-chain. A deposited note hashes the amount the Reserve received less the Reserve's fee, not the amount requested.
+- **Nullifier.** A spend publishes it and the Chamber records it as spent. In a private spend, nothing on-chain links it to its note.
 
-Because the nullifier does not use the MIST Address secret, two consequences follow:
+Two consequences follow for wallets:
 
-- **Anyone who knows a note's fields can watch for its spend.** That person can compute the nullifier, but spending still takes the owner's secret or the owner as caller. A sender who built the owner commitment from the recipient's blinding and owner knows every field, so the nullifier stays private from the sender only when the recipient picks the blinding and hands over a finished owner commitment.
-- **Sequential blindings link notes.** A note's nullifier equals the hash of a note with blinding `b + 1` and otherwise the same fields, so a wallet that derives blindings in sequence for repeated notes with the same owner, asset and amount links them. Derive each blinding independently.
+- **Whoever knows the blinding can watch for the spend.** The blinding and the note hash give the nullifier, but spending still takes the owner's secret or the owner as caller. A sender who chose the recipient's blinding can recognise the recipient's spend. The nullifier stays private from the sender when the recipient picks the blinding and hands over a finished owner commitment.
+- **Identical notes share a nullifier.** Two notes with the same fields can be spent only once between them. Draw a fresh random blinding for every note, dummies included.
 
 ## Owners
 
@@ -57,47 +47,45 @@ A note's owner is either a wallet or contract address or a MIST Address, and the
 
 | Owner | Value | Spent with | Authorised by |
 | --- | --- | --- | --- |
-| Wallet or contract address | The `uint160` address | `auth_done = 0` | The Chamber, which requires the owner as caller |
-| MIST Address | `H2(p, 0x6f776e6572)`, with `p` a secret | `auth_done = 1` | The proof, as knowledge of `p` |
+| Wallet or contract address | 12 zero bytes, then the address | `authDone = false` | The Chamber, which requires the owner as caller |
+| MIST Address | `H_owner(ownerSecret)` | `authDone = true` | The proof, as knowledge of the secret |
 
-The keyword `0x6f776e6572` is the ASCII string "owner" (478745093490). A MIST Address is a hiding commitment, so publishing it reveals nothing about `p`. [What a spend proves](/circuits/spend/#authorisation) gives both modes in full.
+A MIST Address is 32 bytes, and publishing it does not reveal its secret. [What a spend proves](/circuits/spend/#authorisation) gives both modes in full.
 
-## Poseidon2
+## The hash
 
-Every width uses the same parameters: the BN254 scalar field, 8 full rounds, 56 partial rounds and S-box exponent 5. The round counts are set in [`circuits/gadgets/gadgets.go`](https://github.com/mistcash/core/blob/ead766cef94d2821ba7474784864e40dba986d40/circuits/gadgets/gadgets.go) and [`circuits/lib/hash/poseidon2.go`](https://github.com/mistcash/core/blob/ead766cef94d2821ba7474784864e40dba986d40/circuits/lib/hash/poseidon2.go), and the exponent is gnark-crypto's fixed S-box degree for BN254.
+Every protocol hash is one BLAKE2b compression of at most 128 bytes, with no key, a zero salt and a 16-byte personalisation that names its use:
 
-Each function feeds an input forward into one element of the final permutation state. Three of them, `H4`, `HM4` and the keystream, share the width-4 permutation and differ only in how the output is read:
+```text
+H_tag(m) = BLAKE2b(m, digest 32 bytes, personalisation "mist/v1/" ‖ tag)
+```
 
-| Function | Width | Output | Constraints |
+Each tag starts BLAKE2b from a different state, which keeps the uses apart. The `stream` tag has a 64-byte digest.
+
+| Value | Tag | Preimage | Bytes |
 | --- | --- | --- | --- |
-| `H2(a, b)` | 2 | `state[1] + b` | 217 |
-| `H3(a, b, c)` | 3 | `state[0] + a` | 241 |
-| `H4(a, b, c, d)` | 4 | `state[0] + a` | 265 |
-| `HM4`, the Merkle node | 4 | `state[0] + state[1]`, over sorted children | 283, selector included |
-| Keystream block | 4 | `state[j + 1] - k`, for `j = 0, 1, 2` | 265 per block |
+| Chamber ID | `chamber` | `chainId ‖ chamberAddress` | 52 |
+| Custody | `custody` | `chamberId ‖ reserve` | 52 |
+| Owner commitment | `ownercm` | `blinding ‖ owner` | 64 |
+| MIST Address | `owner` | `ownerSecret` | 32 |
+| Note hash | `note` | `custody ‖ ownerCommitment ‖ amount ‖ asset` | 100 |
+| Nullifier | `nullify` | `blinding ‖ note` | 64 |
+| Merkle node | `node` | `c0 ‖ c1 ‖ c2 ‖ c3` | 128 |
+| Reserve config | `rsvcfg` | `keyHash ‖ keyInputPoint` | 64 |
+| zkState leaf | `zkstate` | `reserveConfig ‖ usersRoot ‖ reserve` | 84 |
+| Registered-user leaf | `user` | `owner ‖ ukx` | 64 |
+| Message key `k` | `enckey` | `ukx ‖ keyIndex` | 33 |
+| Message identifier | `txkey` | `k` | 32 |
+| Keystream block `j` | `stream` | `k ‖ j` | 33 |
 
-Constraint counts are from core's committed constraint snapshot. Each is measured on a small wrapper circuit that also asserts the result equals a public input, so each figure includes that one constraint.
+### Encoding
 
-The output read is the only difference between the three width-4 uses, with no extra input, domain tag or round.
+- A 32-byte value enters as its raw bytes. A `uint256`, the chain ID included, enters as 32 big-endian bytes, and a contract reads a digest back as a big-endian `uint256`.
+- An address enters as its raw 20 bytes.
+- An amount enters as 16 little-endian bytes.
 
-`Fold2` reduces a vector to one element by chaining `H2` from the left: `Fold2(v) = H2(... H2(H2(v0, v1), v2) ..., vn)`.
+### On-chain
 
-## Where each hash is used
+[`MistHash.sol`](https://github.com/mistcash/core/blob/363406adddb3e1d9783826b936b64b494c4f5ea2/contracts/lib/MistHash.sol) computes each hash with one call to the EIP-152 precompile at `0x09`. `Chamber.initialize` reverts with `Blake2bUnavailable` unless the precompile returns a known answer, so a Chamber runs only on a chain that has it.
 
-Each value on these pages is computed with one of the hashes above:
-
-| Value | Hash |
-| --- | --- |
-| Chamber ID | `H2(chainId, chamberAddress)` |
-| Custody binding | `H2(chamber, reserve)` |
-| Owner commitment | `H2(blinding, owner)` |
-| Note hash, nullifier | `H4(custody, ...)` |
-| MIST Address | `H2(p, 0x6f776e6572)` |
-| Reserve config | `H2(keyHash, keyInputPoint)` |
-| zkState leaf | `H3(reserve, reserveConfig, usersRoot)` |
-| Registered-user leaf | `H2(owner, userKeyExchange)` |
-| Messaging key | `H2(userKeyExchange, keyIndex)` |
-| `auditor_commitments` | `Fold2([privateTxKey, c0, c1, c2, c3, c4])` |
-| Merkle node | `HM4` |
-
-[Merkle trees](/circuits/merkle-trees/) covers `HM4`, and [Reserve messaging](/circuits/reserve-messaging/) the keystream.
+The shared [hash vectors](https://github.com/mistcash/core/blob/363406adddb3e1d9783826b936b64b494c4f5ea2/testdata/stwo/hash_vectors.json) and [protocol vectors](https://github.com/mistcash/core/blob/363406adddb3e1d9783826b936b64b494c4f5ea2/testdata/stwo/protocol_vectors.json) let another implementation check its results.
