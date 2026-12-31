@@ -35,6 +35,6 @@ npm run dev        # local dev server with HMR
 - `src/data/stark-deployments.json` — generated address books on the Deployments page
 - `scripts/copy-rules.mjs` — prose linter enforced by CI
 
-To move the samples to another SDK commit, change the `@mistcash/sdk` URL in `package.json`, run `npm install` and `npm run samples`, and fix the pages it names. The quick start names the SDK and core commits too.
+To move the samples to another SDK commit, change the `@mistcash/sdk` URL in `package.json`, run `npm install` and `npm run samples`, and fix the pages it names.
 
 A page that moves or goes away gets an entry in `redirects` in `astro.config.mjs`.
