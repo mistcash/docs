@@ -58,12 +58,12 @@ An output needs only an owner commitment and an amount, so there are two ways to
 
 | Who creates the note | The recipient sends | The sender sends back |
 | --- | --- | --- |
-| The recipient, for an agreed amount | `owner_commitment` | A notice that the payment settled |
+| The recipient, for an agreed amount | A fresh `owner_commitment` for every payment | A notice that the payment settled |
 | The sender | `owner`, the MIST Address | The whole note, which the recipient needs to spend it |
 
 In the first case the sender never learns the blinding, so it cannot recognise the recipient's later spend. In the second case the sender knows the blinding and can compute the nullifier. The sender delivers the note over a private channel: nothing on-chain gives it to the recipient.
 
-A recipient rebuilds the note with `prover.note` and checks that its hash is in the tree, through `noteIndexPlusOne(note)` or a `NoteAppended` event, before treating it as paid.
+A recipient rebuilds the note with `prover.note` from its own `owner` and the Chamber, Reserve, asset and amount it expects. It treats the note as paid only if the hash is in the tree, the nullifier is unspent, and it has not already accepted that hash. Identical notes share a nullifier, so only one of them can be spent.
 
 ## Message keys
 
@@ -74,7 +74,9 @@ A private spend takes a 32-byte key `ukx` and a `key_index` from 0 to 255. Which
 | Registration off | 32 fresh random bytes for every spend | 0 |
 | Registration on | The key registered for the owner, shared with the key holder | One not used before with this key |
 
-The Chamber accepts each pair of `ukx` and `key_index` once, so a repeated pair reverts with `private tx key used`. After 256 private spends a member registers a new `ukx`.
+The Chamber accepts each pair of `ukx` and `key_index` once, so a pair that has settled reverts with `private tx key used`. After 256 private spends a member registers a new `ukx`.
+
+Record an index as used before the proof leaves the device, even if the spend later reverts or never lands. Two different messages under one index can reveal each other.
 
 ## What to store
 
@@ -83,7 +85,7 @@ The Chamber accepts each pair of `ukx` and `key_index` once, so a repeated pair 
 | `owner_secret` | Every note of the owner is unspendable | Whoever has it can spend the notes |
 | Each unspent `Note`, or at least its `blinding`, `amount`, `asset`, `reserve` and `owner` | That note is unspendable | Whoever has it can see the amount and watch for the spend |
 | A registered `ukx` | Private spends need a new registration. Public spends still work | Whoever has it can read every message under it |
-| Used `key_index` values | A repeat makes a spend revert | None |
+| Used `key_index` values | A repeat can revert the spend and expose both messages | None |
 
 Store a note before sending the transaction that creates it. After a reload, `noteIndexPlusOne` shows whether it settled and `nullified` whether it was spent:
 

@@ -45,7 +45,7 @@ type SpendRequest = {
 
 - **Inputs.** Two notes of one Reserve and one asset. Pad a single note with a zero-amount note of the same owner. Add `owner_secret` to each when `auth_done` is true.
 - **Outputs.** Two owner commitments with amounts. A `Note` works as an output. The usual pair is the payment and the change, back to the sender with a fresh note.
-- **Withdrawal.** What the inputs hold and the outputs do not is withdrawn to `withdraw_to`.
+- **Withdrawal.** What the inputs hold and the outputs do not is withdrawn to `withdraw_to`. Leave `withdraw_to` out when the spend withdraws nothing.
 - **`auth_done`.** `true` for notes of a MIST Address, `false` for a wallet's own notes, which the wallet must submit.
 - **`tx_payload`.** 32 bytes the proof binds, for middleware.
 
@@ -54,11 +54,11 @@ type SpendRequest = {
 | Spend | Request fields |
 | --- | --- |
 | Private, registration off | `ukx`: 32 fresh random bytes for every spend. `key_index`: 0 |
-| Private, registration on | `ukx`: the registered key. `key_index`: one not used before with it |
+| Private, registration on | `ukx`: the registered key. `key_index`: one not used before with it, [even in a spend that never settled](/sdk/notes-and-keys/#message-keys) |
 | Public, any Reserve | `public_spend: true`, without `ukx` and `key_index` |
 
 :::caution[A public spend is readable by everyone]
-It publishes the sender, the hashes of both spent notes, both output owner commitments, both output amounts and the asset. Both inputs belong to one owner. The SDK never switches to it: a request without a key fails unless `public_spend` is set.
+It publishes the sender, the hashes of both spent notes, both output owner commitments, both output amounts and the asset. The Reserve can be worked out too, by checking the new note hashes against each registered Reserve. Both inputs belong to one owner. The SDK never switches to it: a request without a key fails unless `public_spend` is set.
 :::
 
 ## Prove and submit
@@ -101,15 +101,15 @@ export async function pay(
   const [account] = await submitter.getAddresses();
   const hash = await submitter.sendTransaction({ account: account!, chain: submitter.chain, to: book.chamber, data });
   const receipt = await client.waitForTransactionReceipt({ hash });
-  if (receipt.status !== "success") throw Error("The spend reverted. The notes are unspent");
+  if (receipt.status !== "success") throw Error("The spend reverted. Check whether the note is already spent");
   return change;
 }
 ```
 
 - `prover.preview(request)` returns the public inputs without proving, so an application can show or check what a spend would publish. It rejects a request the circuit would.
 - `prover.prove` verifies the proof locally before it returns. `data` is the calldata of `Chamber.handleZkp`.
-- The account that submits is public. A sender who submits from a wallet of its own links that wallet to the spend. [Relay middleware](/guides/relay-middleware/) has another account submit and pays it.
-- Keep the input note until the receipt confirms. If a spend reverts, the notes stay unspent.
+- The account that submits is public. A sender who submits from a wallet of its own links that wallet to the spend. [Relay middleware](/guides/relay-middleware/) has another account submit and pays it, which shows the asset and Reserve of a private payment.
+- Keep the input note until the receipt confirms. A reverted spend changes nothing, but it can also mean the note was already spent: read `nullified` before proving again, and use a new message key.
 
 ## Withdraw
 

@@ -1,6 +1,6 @@
 ---
 title: Errors
-description: "Each message @mistcash/sdk throws, what causes it and what clears it, and how to decode a contract revert."
+description: "The messages an application meets when it uses @mistcash/sdk, what causes each and what clears it, and how to decode a contract revert."
 sidebar:
   order: 7
 ---
@@ -91,7 +91,7 @@ export function revertOf(error: unknown) {
 
 | Revert | What to do |
 | --- | --- |
-| `invalid state root` | The zkState root expired or was retired. Read the state and prove again |
+| `invalid state root` | The zkState root expired or was retired. Read the state and prove again with a new message key |
 | `transaction is spent` | The note is spent. Check whether an earlier attempt settled |
 | `private tx key used` | Prove again with a fresh `ukx`, or an unused `key_index` for a registered one |
 | `only owner caller` | A spend with `auth_done: false` must come from the owner's wallet |
