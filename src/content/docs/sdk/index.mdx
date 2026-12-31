@@ -8,7 +8,7 @@ sidebar:
 
 import RuledIndex from "../../../components/RuledIndex.astro";
 
-`@mistcash/sdk` is the TypeScript SDK for MIST on EVM. It creates identities and notes, rebuilds the Chamber's trees from events, proves spends on the user's device, in Node or in a browser, and encodes them for the contracts. An application sends the transactions itself, with [viem](https://viem.sh) and the ABIs the SDK ships. The package also includes a [local devnet](/sdk/local-devnet/), every contract on your own machine.
+`@mistcash/sdk` is the TypeScript SDK for MIST on EVM. It creates identities and notes, rebuilds the Chamber's trees from events, proves spends on the user's device, in Node or in a browser, and encodes them for the contracts. An application sends the transactions itself, with [viem](https://viem.sh) and the ABIs the SDK ships. The package also includes a [local devnet](/sdk/local-devnet/), the same contracts on your own machine.
 
 ## A payment with the SDK
 
@@ -63,7 +63,7 @@ Every amount is a decimal string in the asset's base units, below 2^120. Every 3
   items={[
     { href: "/sdk/install/", title: "Install and load", body: "Install from npm, load the prover in Node or a browser, WebGPU and the P100 profile." },
     { href: "/sdk/quick-start/", title: "Quick start", body: "Deposit, pay privately, withdraw and audit on the local devnet, in one Node script." },
-    { href: "/sdk/local-devnet/", title: "Local devnet", body: "Every MIST contract on your own machine, with funded accounts." },
+    { href: "/sdk/local-devnet/", title: "Local devnet", body: "The MIST contracts on your own machine, with funded accounts." },
     { href: "/sdk/notes-and-keys/", title: "Notes and keys", body: "Identities, notes, blindings, message keys and what an application must store." },
     { href: "/sdk/deposits/", title: "Deposits", body: "Fees, minimums, screening and reclaims." },
     { href: "/sdk/transfers/", title: "Transfers and withdrawals", body: "Read the state, build a request, preview, prove, quote and submit." },
