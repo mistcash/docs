@@ -1,116 +1,94 @@
 ---
-title: Install and setup
-description: "Installing @mistcash/sdk, its package exports, the Node and browser prover entry points, the wasm assets and circuit.json."
+title: Install and load
+description: "Build @mistcash/sdk from its GitHub repository, add it to a project, load the prover in Node or a browser, request WebGPU, and check the P100 profile."
 sidebar:
   order: 1
 ---
 
-`@mistcash/sdk` installs from npm with `viem` as a peer dependency. Node runs it with no configuration, while a browser app passes the prover's WebAssembly file to the loader explicitly.
+## Build the SDK
 
-```bash
-npm install @mistcash/sdk viem
+The SDK builds from its [GitHub repository](https://github.com/mistcash/sdk), with Node 22.12 or later:
+
+```sh
+git clone https://github.com/mistcash/sdk.git
+cd sdk
+npm ci
+npm run build
 ```
 
-Version 0.6 is a rewrite, with a different API from the legacy 0.5 SDK. The package needs Node `^20.19.0` or `>=22.12.0` and `viem` `^2`.
+Add the checkout to a project beside it, with `viem`:
 
-## Package exports
+```json
+{
+  "type": "module",
+  "dependencies": {
+    "@mistcash/sdk": "file:../sdk",
+    "viem": "^2.57.11"
+  }
+}
+```
 
-| Import | Contents |
+Put `install-links=true` in the project's `.npmrc`, so npm copies the package instead of linking it and bundlers find it inside `node_modules`. Run `npm install`. After rebuilding the SDK, run `npm ci` in the project to refresh the copy.
+
+The repository's [examples](https://github.com/mistcash/sdk/tree/main/examples) are set up this way for Node, Next.js and Vite.
+
+## Load the prover
+
+In Node, pass the WebAssembly file's bytes. Proving blocks the calling thread.
+
+```ts
+import { readFileSync } from "node:fs";
+import { loadStarkProver } from "@mistcash/sdk";
+
+const wasm = readFileSync(new URL(import.meta.resolve("@mistcash/sdk/mist-stark.wasm")));
+const prover = await loadStarkProver({ wasm });
+try {
+  console.log(await prover.backend());
+} finally {
+  prover.terminate();
+}
+```
+
+In a browser, the prover runs in a worker:
+
+```ts
+import { loadStarkProver } from "@mistcash/sdk";
+
+const prover = await loadStarkProver({ webgpu: true });
+```
+
+A bundler that resolves `new URL(..., import.meta.url)` and dynamic imports, such as Vite or Next.js, emits the worker, the WebAssembly and the WebGPU module without options. With Vite, exclude the SDK from pre-bundling: `optimizeDeps: { exclude: ["@mistcash/sdk"] }`. Otherwise serve the files and pass their URLs:
+
+| Option | Meaning |
 | --- | --- |
-| `@mistcash/sdk` | `MistClient`, the types, the ABIs and the note, proving, identity and key-exchange helpers. ESM and CommonJS. Loads no WebAssembly |
-| `@mistcash/sdk/prover` | `loadProver` and `createWorkerProver`. The `node` build reads the wasm from disk, the default build fetches it |
-| `@mistcash/sdk/prover/webgpu` | `loadWebGPUProver` and `hasWebGPU`, for browsers |
-| `@mistcash/sdk/mist.wasm` | The CPU prover with its proving key embedded. Also served as `@mistcash/sdk/wasm/mist.wasm` |
-| `@mistcash/sdk/mist-webgpu.wasm` | The WebGPU build of the same prover. Also served as `@mistcash/sdk/wasm/mist-webgpu.wasm` |
-| `@mistcash/sdk/circuit.json` | The record of what the wasm was built from |
+| `wasm` | The prover's bytes, for Node and other hosts without a worker |
+| `wasmUrl` | Where the worker fetches `mist-stark.wasm` |
+| `workerUrl` | Where the page loads `stark-worker.js` |
+| `gpuUrl` | Where the worker loads `stark-gpu.js` when `webgpu` is set |
+| `webgpu` | Request WebGPU for hashing and nonce search |
 
-The root entry exports the following groups.
+- Serve the files from a trusted origin over HTTPS or localhost. The prover needs Web Crypto, which browsers offer only there.
+- Deploy the JavaScript, the worker, the WebGPU module and the WebAssembly from the same build. The loader compares the WebAssembly's SHA-256 with the digest it was built with and refuses any other file.
+- Importing `@mistcash/sdk` loads only the encoders, the profile and the address books, so it is safe during server-side rendering. Call `loadStarkProver` from client code.
 
-| Group | Exports |
+## Speed
+
+The prover picks the fastest backend it can use:
+
+| Host | Backend |
 | --- | --- |
-| Client | `MistClient`, `MistClientOpts`, `DepositOpts`, `SpendOpts`, `ManagerApproval` |
-| Contracts | `CORE_ABI`, `SCREENING_ABI`, `ABIS`, `PUBLIC_INPUTS`, `RESERVE_ROLES`, `ReserveRole`, `AddressBook` |
-| Identity | `secretOf`, `ownerOf`, `rand`, `account`, `isMist`, `nameOf`, `OWNER_KEYWORD` |
-| Key exchange | `managerKeys`, `encapsulate`, `decapsulate`, `deriveUkx`, `fingerprint`, `SIZES` |
-| Notes | `unspent`, `total`, `pick`, `plan` |
-| Proving | `buildSpendRequest`, `serializeSpendRequest`, `proveSpend`, `foldCiphertext`, `randomKeyIndex`, `pickUnusedKeyIndex`, `ProverAdapter` |
-| Types | `Hex`, `Note`, `PendingDeposit`, `DepositStatus`, `ChainAdapter`, `SentTx`, `TxReceipt`, `MistCallbacks`, `StorageAdapter` |
+| Browser with WebGPU and JSPI, `webgpu: true` | Hashing and nonce search on the GPU |
+| Browser with JSPI and at least four logical CPUs | Two to six child workers for the larger nonce searches |
+| Any other browser, and Node | One thread |
 
-`ABIS` holds the ABI of each of the five contracts as human-readable signatures, and `CORE_ABI` is the subset a host's chain adapter needs, including the deposit-screening functions.
+`prover.backend()` names the backend and, when WebGPU was requested and is unavailable, the reason. A GPU or helper failure falls back to one thread. Child workers receive only the verified module and search parameters.
 
-## Prover entry points
+`prover.setup.ms` is the load time. `prove` returns `timing`, with the total in `timing.ms`. Keep timings out of shared logs.
 
-`loadProver` returns a `FullProverAdapter`, `{ hash2, hash3, spend, decrypt }`, and takes its source in one of four forms.
+## Profile
 
-| Source | Call | Use when |
-| --- | --- | --- |
-| Nothing | `loadProver()` | Node, and browsers where the package's file layout is served as it is |
-| A path | `loadProver("/abs/path/mist.wasm")` | Node, with a custom build output |
-| A URL | `loadProver(url)` | Browsers, with the URL the bundler emits |
-| Bytes | `loadProver(bytes)` | Anywhere, including bytes read from OPFS or IndexedDB |
+The SDK proves and verifies under [`P100`](/circuits/stark-proof/#profile) only, and `loadStarkProver` refuses a prover with another config ID. `readStarkState` refuses a Chamber whose verifier does not report the same config ID and the same `profile()`.
 
-```ts
-import { loadProver } from "@mistcash/sdk/prover";
+A matching profile does not authenticate a contract's code. Take the Chamber's address from a trusted source, such as `DEPLOYMENTS`, and use a trusted RPC.
 
-const prover = await loadProver();
-console.log(await prover.hash2("1", "2"));
-```
-
-The default source resolves `new URL("../wasm/mist.wasm", import.meta.url)` at runtime. A bundler cannot see that string, so in a built app the file is usually not emitted and the request returns 404; a bundled app therefore passes the URL or the bytes.
-
-```ts
-// Vite
-import wasmUrl from "@mistcash/sdk/wasm/mist.wasm?url";
-import { loadProver } from "@mistcash/sdk/prover";
-
-const prover = await loadProver(wasmUrl);
-```
-
-```ts
-// Any bundler: fetch the file and pass the bytes
-import { loadProver } from "@mistcash/sdk/prover";
-
-declare const wasmUrl: string; // the URL the bundler emits for mist.wasm
-
-const bytes = new Uint8Array(await (await fetch(wasmUrl)).arrayBuffer());
-const prover = await loadProver(bytes);
-```
-
-On Vite, either pass the URL as above or exclude the SDK from dependency pre-bundling with `optimizeDeps: { exclude: ["@mistcash/sdk"] }`. On webpack 5 and Next.js, a static import of the wasm file yields a hashed URL to pass to `loadProver`. In every case, load the prover in a client-side effect, not during render and not on the server.
-
-If loading fails, the error names the path or URL it tried and says to pass a source.
-
-The SDK does not inline the wasm as base64, because that would add about 26 MB to every bundle, tie the wasm's cache lifetime to the JavaScript's and force a full decode in memory in place of streaming instantiation. A self-contained bundle base64-encodes the file itself and passes the decoded bytes.
-
-## Server-side rendering
-
-`import { MistClient } from "@mistcash/sdk"` is safe during server-side rendering, because the root entry pulls in no wasm and no Go runtime. Import `@mistcash/sdk/prover` from client code only; the `node` export condition keeps `node:fs` out of browser bundles.
-
-## One prover per page
-
-The Go runtime registers as `globalThis.Go`, and the prover's exports land on `globalThis`, so two provers in one page collide, including `mist.wasm` next to `mist-webgpu.wasm`. `loadProver` memoizes one instance: a second call returns the first and ignores its source. A failed load clears the memo, so a retry can succeed.
-
-## The wasm assets and circuit.json
-
-The wasm files embed the proving key, which must match the verifier deployed on the target chain. A mismatched wasm still produces proofs, but the Chamber rejects each one at `handleZkp`.
-
-`circuit.json` records what the shipped wasm was built from, in these fields.
-
-| Field | Meaning |
-| --- | --- |
-| `sha256`, `size` | Checksum and byte size of `mist.wasm`, about 19.6 MB |
-| `webgpu.sha256`, `webgpu.size` | The same for `mist-webgpu.wasm`, about 21.5 MB |
-| `go`, `gnark` | The Go toolchain and the gnark version the wasm links |
-| `core.commit` | The mistcash/core commit the proving key was built from |
-| `builtFrom.commit` | The commit of the repository the wasm was built in |
-| `timestamp` | When it was built |
-
-```ts
-import circuit from "@mistcash/sdk/circuit.json" with { type: "json" };
-
-console.log(circuit.core.commit, circuit.sha256);
-```
-
-The SDK's pack step refuses to publish a wasm whose checksum or circuit commit differs from `circuit.json`. The sizes above come from the `circuit.json` in the SDK repository.
-
-On Node, `loadProver()` took about 0.15 s on a development laptop (Node 25.2.1, macOS, four runs between 0.14 s and 0.16 s). The figure was measured for these pages and is not a browser figure.
+`stark.json` records the core commit the WebAssembly was built from, in `builtFrom.commit`, with its SHA-256 and profile.

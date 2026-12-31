@@ -1,6 +1,6 @@
 ---
 title: SDK
-description: "@mistcash/sdk, the TypeScript SDK for MIST on EVM: proving on the user's device and a client for the Chamber, Reserve and registrar contracts."
+description: "@mistcash/sdk, the TypeScript SDK for MIST on EVM: proving on the user's device, reading the Chamber's state, contract ABIs and address books."
 sidebar:
   label: SDK overview
   order: 0
@@ -8,46 +8,67 @@ sidebar:
 
 import RuledIndex from "../../../components/RuledIndex.astro";
 
-`@mistcash/sdk` is the TypeScript SDK for MIST on EVM. It builds spend proofs on the user's device, in Node or in a browser, and wraps the calls to the Chamber, Reserve and registrar contracts.
+`@mistcash/sdk` is the TypeScript SDK for MIST on EVM. It creates identities and notes, rebuilds the Chamber's trees from events, proves spends on the user's device, in Node or in a browser, and encodes them for the contracts. An application sends the transactions itself, with [viem](https://viem.sh) and the ABIs the SDK ships.
 
-The [STwo SDK source](https://github.com/mistcash/sdk/tree/266b3127482703768737e70a17ec0101b0de9e4f) supports [P100 spends](/circuits/stark-spends/#browser-integration). Check the [registration policy and request fields](/circuits/stark-spends/#choose-a-spend) before spending. The client and installation pages below cover the Groth16 package published as `0.6.0`.
+## A payment with the SDK
 
-## What the client does
+1. [`loadStarkProver`](/sdk/install/#load-the-prover) loads the prover and checks its WebAssembly.
+2. `prover.identity` creates a MIST Address and its secret, and `prover.note` creates a [note](/sdk/notes-and-keys/).
+3. The application approves the Reserve and calls [`Chamber.deposit`](/sdk/deposits/) with the note's owner commitment.
+4. [`readStarkState`](/sdk/transfers/#read-the-state) rebuilds every tree at one block and checks it against the contracts.
+5. [`prover.prove`](/sdk/transfers/#prove-and-submit) proves a private payment, a withdrawal or both, and returns the calldata.
 
-`MistClient` takes an address book, a chain adapter and a prover, and covers each role in the protocol through the methods below.
+## Exports
 
-| Role | Methods |
+| Import | Contents |
 | --- | --- |
-| Depositor | `deposit`, `setDepositRefundTo`, `reclaimDeposit`, `refreshScreening` |
-| Member | `join`, `spend` for a private payment or a withdrawal |
-| Reserve admin and permission holders | `grantPermission`, `revokePermission`, `transferAdmin`, `acceptAdmin`, `setAssetMinDeposit`, `removeUser`, `revokeRegistration`, `updateAuditorKey`, `setReserveScreener` |
-| Key holder | The Reserve's half of `join`, and `openPayload` to read a member's spend |
-| Screener | `queuedDeposits`, `approveDeposits`, `rejectDeposits` |
-| Chamber owner | `registerReserve` |
+| `@mistcash/sdk` | Everything below except the ABIs. Also served as `@mistcash/sdk/stark` |
+| `@mistcash/sdk/abi` | The contract ABIs, typed for viem |
+| `@mistcash/sdk/mist-stark.wasm`, `@mistcash/sdk/stark.json` | The prover, and the record of what it was built from |
+| `@mistcash/sdk/stark-worker.js`, `@mistcash/sdk/stark-gpu.js` | The browser worker and its WebGPU module |
 
-Registration uses a post-quantum key exchange: the SDK ships X-Wing, a hybrid of ML-KEM-768 and X25519, as `encapsulate`, `decapsulate` and `deriveUkx`. The protocol does not fix the exchange, so a Reserve can use another. The proofs are Groth16 and the registration signature is ECDSA or ERC-1271, so neither is post-quantum.
+| Group | Exports |
+| --- | --- |
+| Prover | `loadStarkProver`, `readStarkState`, `walletOwner` |
+| Encoding | `encodeStarkSpend`, `encodeStarkPublic`, `decodeStarkPublic` |
+| Withdrawals | `quoteStarkWithdrawal` |
+| Relaying | `withRelayFee`, `encodeRelay`, `relayPayload` |
+| Addresses | `DEPLOYMENTS`, an address book per chain ID, each with its `deployBlock` |
+| Profile | `starkDefaultProfile`, `starkConfigIds`, `starkProfiles` |
+| ABIs | `starkChamberAbi`, `starkReserveAbi`, `starkFeeVaultAbi`, `starkMistSpendVerifierAbi`, `starkRelayRouterAbi` |
+
+### The prover
+
+`loadStarkProver` returns an object with these methods. Requests run one at a time, in order.
+
+| Method | Returns |
+| --- | --- |
+| `identity()` | A fresh MIST Address and its secret |
+| `note(spec)` | A note with its hash, nullifier and owner commitment |
+| `chamberId(chainId, chamber)` | The [Chamber ID](/circuits/notes-and-hashes/#note-hash-and-nullifier) |
+| `userLeaf(owner, ukx)` | The leaf a Reserve registers for a member |
+| `trees(chamber, reserve, logs)` | The transactions, users and zkState trees, rebuilt from event logs |
+| `preview(request)` | The public inputs a spend would publish. Checks the request without proving |
+| `prove(request)` | The proof, the calldata for `Chamber.handleZkp` and timings |
+| `verify(proof)` | Whether a proof is valid |
+| `audit(chamber, custody, members, logs)` | The [messages](/sdk/reserve-administration/#read-members-spends) the members' keys open |
+| `backend()` | Whether the prover runs on WebAssembly alone or with WebGPU |
+| `terminate()` | Stops the prover |
+
+Every amount is a decimal string in the asset's base units, below 2^120. Every 32-byte value is a `0x` hex string.
 
 ## Pages
 
 <RuledIndex
   items={[
-    { href: "/sdk/install/", title: "Install and setup", body: "Package exports, the Node and browser prover entry points, the wasm assets and circuit.json." },
-    { href: "/sdk/quick-start/", title: "Quick start", body: "Join a Reserve, deposit and withdraw, end to end on a local chain." },
-    { href: "/sdk/client/", title: "Client and address book", body: "The configuration, the chain adapter and what each adapter member must return." },
-    { href: "/sdk/notes-and-keys/", title: "Notes and keys", body: "Identities, the note model and what the host must persist." },
-    { href: "/sdk/deposits/", title: "Deposits", body: "refundTo, minimum deposits, screening and the reclaim rules." },
-    { href: "/sdk/joining-a-reserve/", title: "Joining a Reserve", body: "The X-Wing key exchange, the registrar signature and what voids it." },
-    { href: "/sdk/transfers/", title: "Private transfers and withdrawals", body: "Note selection, tree-aware leaves, proving and who submits." },
-    { href: "/sdk/reserve-administration/", title: "Reserve administration", body: "Permissions, admin handover, removing members, revoking registrations, the screener and assets." },
-    { href: "/sdk/prover-backends/", title: "Prover backends", body: "CPU WebAssembly or WebGPU, on the main thread or in a worker." },
-    { href: "/sdk/errors/", title: "Errors and pause states", body: "Each refusal and revert message, what causes it and what clears it." },
+    { href: "/sdk/install/", title: "Install and load", body: "Build the SDK, load the prover in Node or a browser, WebGPU and the P100 profile." },
+    { href: "/sdk/quick-start/", title: "Quick start", body: "Deposit, pay privately, withdraw and audit on a local chain, in one Node script." },
+    { href: "/sdk/notes-and-keys/", title: "Notes and keys", body: "Identities, notes, blindings, message keys and what an application must store." },
+    { href: "/sdk/deposits/", title: "Deposits", body: "Fees, minimums, screening and reclaims." },
+    { href: "/sdk/transfers/", title: "Transfers and withdrawals", body: "Read the state, build a request, preview, prove, quote and submit." },
+    { href: "/sdk/reserve-administration/", title: "Reserve administration", body: "Registration, members, assets, screening, fees and reading members' spends." },
+    { href: "/sdk/errors/", title: "Errors", body: "Each message the SDK throws, what causes it and what clears it." },
   ]}
 />
 
-## Limits to know first
-
-- `secretOf` derives a MIST secret from a private key and is for development only. A browser wallet never exposes its key, so an application derives the secret from a wallet signature instead.
-- The prover's note amount is a `uint64`, so one note holds at most about 18.4 units of an asset with 18 decimals, although the protocol allows amounts below 2^120. Larger amounts split across notes.
-- The client keeps notes and key exchanges in memory, so the host persists them and calls `restoreKeyIndices()` at startup when it passes a `store`. [Notes and keys](/sdk/notes-and-keys/) has the detail.
-
-For bundler configuration with Vite and webpack, see the [README](https://github.com/mistcash/sdk) in the SDK repository.
+To pay a relayer for submitting a spend, see [Relay middleware](/guides/relay-middleware/).

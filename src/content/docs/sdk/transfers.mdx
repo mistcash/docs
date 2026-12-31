@@ -1,142 +1,135 @@
 ---
-title: Private transfers and withdrawals
-description: "spend: note selection, tree-aware leaves, proving, and who submits a private payment or a withdrawal."
+title: Transfers and withdrawals
+description: "Spend notes with @mistcash/sdk: read the state, build a private, public or withdrawing request, preview, prove, quote and submit it, and merge notes."
 sidebar:
-  order: 7
+  order: 5
 ---
 
-`spend` is the single call for both a private payment inside MIST and a withdrawal to a public address. It selects notes, builds the proof on the host, checks the proof against the Chamber and submits it.
+Every transfer and withdrawal is one spend: two input notes, two outputs and an optional withdrawal, proven on the user's device.
 
-## Calling spend
+## Read the state
 
-The first call below pays bob privately, and the second withdraws to a public account.
+`readStarkState(client, prover, chamber, reserve, fromBlock)` reads both contracts' events and rebuilds the transactions, users and zkState trees at one block. It throws unless every root, the Chamber ID, each Reserve's registration policy and the verifier's profile match the contracts.
 
-```ts
-import { MistClient, type Hex } from "@mistcash/sdk";
-
-declare const client: MistClient;
-declare const reserve: Hex;
-declare const amount: bigint;
-
-// A private payment from alice to bob
-await client.spend({ id: "alice (MIST)", amount, to: "bob (MIST)", reserve });
-
-// A withdrawal to the public account alice
-await client.spend({ id: "alice (MIST)", amount: 0n, withdraw: amount, withdrawTo: "alice", reserve });
-```
-
-`spend` returns `{ receipt, secs, commitments }`: the receipt, the proving time in seconds and the commitments for the Reserve's key holder. It takes these options:
-
-| Option | Meaning |
+| Field | Contents |
 | --- | --- |
-| `id` | The spending identity |
-| `amount` | The value sent to `to`. Pass `0n` for a withdrawal. A non-zero `amount` without `to` is refused before proving, since that output would have no owner and could never be spent |
-| `to` | The recipient identity. Unset for a withdrawal |
-| `withdraw`, `withdrawTo` | A public payout and the account name that receives it. `withdrawTo` is required when `withdraw` is above zero |
-| `txPayload` | A value the proof binds as its `tx_payload` public input, below the BN254 field modulus. The Chamber does not use it. 0 when unset |
-| `reserve` | The Reserve to spend at. Defaults to the Reserve of the first unspent note |
-| `notes` | The notes to choose from. Defaults to `client.notes` |
-| `blindingA`, `blindingB` | Blindings for the recipient's output and the change output. Random when unset |
-| `keyIndex` | An explicit key index. Drawn from the unused ones when unset |
-| `state` | Chain state the host fetched itself. Read through the adapter when unset |
+| `request` | The tree leaves and `reserve_config` a spend request needs |
+| `registration_required` | The Reserve's policy |
+| `reserves` | Every Reserve at the Chamber, with its policy |
+| `chamberId`, `verifier`, `blockNumber` | What was read, and at which block |
+| `trees` | The three trees, with `trees.notes.leaves` in global index order |
+| `logs` | The event logs, for `prover.audit` |
 
-A single spend can pay `amount` to `to` and withdraw `withdraw` in one proof. The selected notes cover `amount + withdraw`, and the change goes back to `id`.
+- Start from the deployment: pass `BigInt(DEPLOYMENTS[chainId].deployBlock)`.
+- The RPC must serve every log of the Chamber and the Reserve from that block in one `eth_getLogs` request.
+- Read the state again for each spend. A proof's zkState root stays valid for 10 minutes after it is superseded, unless a Reserve [turns registration on](/contracts/trees-and-roots/#the-root-window).
 
-## Note selection
-
-The circuit takes at most two inputs and produces two outputs, and it proves both inputs against one transaction tree. `pick` therefore takes the smallest single note that covers the total, or else the tightest pair from one tree. When no single note and no pair covers it, `spend` throws and the message says so. To merge notes, send part of the value to yourself.
-
-`plan` runs the selection and validation before proving. It returns `{ notes, amount, change, submitter, txTree }`, or `{ error }`.
+## Build a request
 
 ```ts
-import { plan, type Hex, type Note } from "@mistcash/sdk";
-
-declare const notes: Note[];
-declare const reserve: Hex;
-
-const result = plan({
-  id: "alice (MIST)",
-  amount: 5n,
-  reserve,
-  reserveUsers: 0n, // registeredUsersCount of the Reserve
-  isMember: false,
-  notes,
-  txTreeCapacity: 4 ** 10,
-});
-
-if ("error" in result) throw new Error(result.error);
-console.log(result.notes, result.change, result.txTree);
+type SpendRequest = {
+  inputs: [Note, Note];
+  outputs: [Output, Output];
+  auth_done: boolean;
+  withdraw_to?: Address;
+  tx_payload?: Hex;
+  tx_leaves: Hex[];
+  zkstate_leaves: Hex[];
+  reserve_config: Hex;
+  users_leaves?: Hex[];
+  ukx?: Hex;
+  key_index?: number;
+  public_spend?: boolean;
+};
 ```
 
-At a Reserve with members, the Groth16 client tells a non-member `Reserve is members only: join it first.`. The [STwo request](/circuits/stark-spends/#choose-a-spend) uses the Reserve's registration flag.
+- **Inputs.** Two notes of one Reserve and one asset. Pad a single note with a zero-amount note of the same owner. Add `owner_secret` to each when `auth_done` is true.
+- **Outputs.** Two owner commitments with amounts. A `Note` works as an output. The usual pair is the payment and the change, back to the sender with a fresh note.
+- **Withdrawal.** What the inputs hold and the outputs do not is withdrawn to `withdraw_to`.
+- **`auth_done`.** `true` for notes of a MIST Address, `false` for a wallet's own notes, which the wallet must submit.
+- **`tx_payload`.** 32 bytes the proof binds, for middleware.
 
-## Tree-aware leaves
+### Choose a mode
 
-The Chamber opens a new transaction tree every `txTreeCapacity` leaves, which is 4^10 or 1,048,576, so a note's `txIndex` fixes its tree: tree `t` holds `txArray[t * capacity, (t + 1) * capacity)`.
+| Spend | Request fields |
+| --- | --- |
+| Private, registration off | `ukx`: 32 fresh random bytes for every spend. `key_index`: 0 |
+| Private, registration on | `ukx`: the registered key. `key_index`: one not used before with it |
+| Public, any Reserve | `public_spend: true`, without `ukx` and `key_index` |
 
-- `spend` reads each note's `txIndex`, or finds it from the note hash through `noteIndexPlusOne`. With fetched state it spends only notes it can find in a tree.
-- It hands the prover the leaves of that one tree, from `txTreeLeaves(treeId)`. The client reads them through `getTxArray(offset, limit)` in pages of 1,024 leaves, eight reads at a time, up to `txCount`.
-- With the `state` option the host supplies the leaves, and `state.txLeaves` must be the leaves of the one tree that holds the input notes.
+:::caution[A public spend is readable by everyone]
+It publishes the sender, the hashes of both spent notes, both output owner commitments, both output amounts and the asset. Both inputs belong to one owner. The SDK never switches to it: a request without a key fails unless `public_spend` is set.
+:::
 
-The prover also takes the zkState tree and the Reserve's users tree. `registeredUserLeaves(reserve)` returns the users tree by index with removed members as `"0"`, and `zkStateLeaves()` returns the zkState tree.
-
-## Proving
-
-A call to `spend` runs these steps in order.
-
-1. `spend` refuses with `Spends are paused.` while the guardian has paused spends.
-2. It checks that the member's leaf, `H2(owner, ukx)`, is still in the users tree. A removed member gets `This reserve no longer lists you as a member: join it again.`.
-3. It builds the request and calls `prover.spend`, which returns 8 proof elements and 14 public inputs, plus commitments at a Reserve with members.
-4. It asks the Chamber whether the proof's zkState root is still valid; a superseded root stays valid for 10 minutes. If the Chamber would reject the root, `spend` throws `The reserve state changed while proving: spend again.`, and nothing is submitted or recorded.
-5. It submits `handleZkp`, marks the inputs `spent` with their `nullifier`, and records the output notes with their `txIndex` from `NoteAppended`.
-
-`callbacks.onProof` receives the proving time. Proving blocks the thread it runs on, so a browser uses a worker. See [Prover backends](/sdk/prover-backends/).
-
-## Who submits
-
-Who may submit a spend depends on the notes' owner.
-
-| Owner | `auth_done` | Who may submit | What the observer learns |
-| --- | --- | --- | --- |
-| A MIST Address, `alice (MIST)` | 1 | Anyone, a relayer for example. The proof shows knowledge of the secret | Two nullifiers and two new note hashes. The sender stays hidden |
-| A wallet address, `alice` | 0 | Only that wallet. The Chamber requires `msg.sender` to equal the owner and reverts `only owner caller` otherwise | The spend publishes the owner, so it links to the address |
-
-The SDK sends every transaction through `chain.sendTransaction`, and the adapter decides which account signs. For a MIST identity the progress stage is `Relayer submitting`; for a public identity it is `Submitting`, and the adapter must send from the owner's account.
-
-The example below pays for a withdrawal from a MIST identity with a relayer account.
+## Prove and submit
 
 ```ts
-import { createWalletClient, http } from "viem";
-import { privateKeyToAccount } from "viem/accounts";
-import { anvil } from "viem/chains";
-import { MistClient, type AddressBook, type ChainAdapter, type Hex } from "@mistcash/sdk";
-import type { FullProverAdapter } from "@mistcash/sdk/prover";
+import { toHex, type Address, type Hex, type PublicClient, type WalletClient } from "viem";
+import { DEPLOYMENTS, readStarkState, type Note, type OwnerKey, type StarkProver } from "@mistcash/sdk";
 
-declare const book: AddressBook;
-declare const prover: FullProverAdapter;
-declare const reserve: Hex;
-declare const RELAYER_KEY: Hex;
-declare const alice: Hex; // the public address behind the name "alice"
-declare const aliceSecret: string; // the secret behind "alice (MIST)"
-declare const chainAdapter: (wallet: ReturnType<typeof createWalletClient>) => ChainAdapter; // from the quick start
+/** Pay `payment` from `input` at a Reserve with registration off. Returns the change. */
+export async function pay(
+  client: PublicClient,
+  submitter: WalletClient,
+  prover: StarkProver,
+  sender: OwnerKey,
+  input: Note,
+  payment: { owner_commitment: Hex; amount: string },
+  save: (note: Note) => Promise<void>,
+) {
+  const book = DEPLOYMENTS[await client.getChainId()]!;
+  const state = await readStarkState(client, prover, book.chamber, input.reserve, BigInt(book.deployBlock));
+  if (state.registration_required) throw Error("This Reserve needs a registered key");
 
-const relayerWallet = createWalletClient({ chain: anvil, transport: http(), account: privateKeyToAccount(RELAYER_KEY) });
+  const mine = (amount: bigint) =>
+    prover.note({
+      chamber_id: input.chamber_id, reserve: input.reserve, asset: input.asset, owner: sender.owner, amount: String(amount),
+    });
+  const change = await mine(BigInt(input.amount) - BigInt(payment.amount));
+  await save(change);
 
-// Every transaction this client sends is paid for by the relayer account.
-const client = new MistClient({
-  book,
-  chainId: anvil.id,
-  chain: chainAdapter(relayerWallet),
-  prover,
-  addressOf: () => alice,
-  secretOf: () => aliceSecret,
-});
+  const { owner_secret } = sender;
+  const { data } = await prover.prove({
+    ...state.request,
+    inputs: [{ ...input, owner_secret }, { ...(await mine(0n)), owner_secret }],
+    outputs: [payment, change],
+    auth_done: true,
+    ukx: toHex(crypto.getRandomValues(new Uint8Array(32))),
+    key_index: 0,
+  });
 
-await client.spend({ id: "alice (MIST)", amount: 0n, withdraw: 1n, withdrawTo: "alice", reserve });
+  const [account] = await submitter.getAddresses();
+  const hash = await submitter.sendTransaction({ account: account!, chain: submitter.chain, to: book.chamber, data });
+  const receipt = await client.waitForTransactionReceipt({ hash });
+  if (receipt.status !== "success") throw Error("The spend reverted. The notes are unspent");
+  return change;
+}
 ```
 
-## What a spend reveals
+- `prover.preview(request)` returns the public inputs without proving, so an application can show or check what a spend would publish. It rejects a request the circuit would.
+- `prover.prove` verifies the proof locally before it returns. `data` is the calldata of `Chamber.handleZkp`.
+- The account that submits is public. A sender who submits from a wallet of its own links that wallet to the spend. [Relay middleware](/guides/relay-middleware/) has another account submit and pays it.
+- Keep the input note until the receipt confirms. If a spend reverts, the notes stay unspent.
 
-A withdrawal reveals its amount, asset, Reserve and recipient, and hides among its own Reserve's notes, while a payment inside MIST hides among every Reserve's notes. Sender privacy holds only for notes owned by a MIST Address.
+## Withdraw
 
-At a Reserve with members, the key holder sees the sender, the asset and both output amounts of each member spend, and recipients appear only as output commitments. `spend` returns those commitments and `handleZkp` carries them; [Reserve administration](/sdk/reserve-administration/) covers reading them.
+Set `withdraw_to` and leave the amount out of the outputs. For a full withdrawal both outputs are zero-amount notes. The Reserve applies its cap to the gross amount and deducts its fee, so quote the withdrawal before proving:
+
+```ts
+import type { Address, PublicClient } from "viem";
+import { quoteStarkWithdrawal, type SpendRequest, type StarkProver } from "@mistcash/sdk";
+
+export async function quote(client: PublicClient, prover: StarkProver, chamber: Address, request: SpendRequest) {
+  const inputs = await prover.preview(request);
+  const { gross, fee, net, cap } = await quoteStarkWithdrawal(client, chamber, { kind: "handleZkp", inputs });
+  return { gross, fee, net, cap };
+}
+```
+
+`quoteStarkWithdrawal` throws when spends are paused, the amount is above the cap or the Reserve has a fee and no fee vault. `net` is what `withdraw_to` receives. The fee can change before the spend settles, and a quote does not check the note.
+
+A withdrawal above the cap takes more than one spend, each returning the rest as change.
+
+## Merge notes
+
+A spend takes two notes at most, from one transactions tree. To combine more, spend two at a time into one note of the same owner. A note in a full tree is first spent alone, with a dummy, which moves its value to the current tree.

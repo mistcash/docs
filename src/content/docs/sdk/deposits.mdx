@@ -1,118 +1,90 @@
 ---
 title: Deposits
-description: "Depositing with MistClient: refundTo, the minimum deposit and asset list, screening, and who may reclaim a queued deposit."
+description: "Deposit into a Reserve with @mistcash/sdk and viem: the fee and the minimum, the approval, screened deposits, refundTo and reclaims."
 sidebar:
-  order: 5
+  order: 4
 ---
 
-`deposit` approves a Reserve to pull an asset and deposits it into a private note. At a Reserve with a screener, the note waits in a queue until the screener approves it, and the depositor can reclaim it until then.
+A deposit moves assets from a wallet into a Reserve and creates one note. It takes no proof, so the application sends it with viem and the SDK's ABIs.
 
-## Depositing
+## Make a deposit
 
-```ts
-import { MistClient, rand, type Hex } from "@mistcash/sdk";
-
-declare const client: MistClient;
-declare const reserve: Hex;
-declare const amount: bigint;
-
-const note = await client.deposit({ reserve, id: "alice (MIST)", amount, blinding: rand() });
-```
-
-`deposit` takes `{ reserve, id, amount, blinding, refundTo? }` and returns the new `Note`, also pushed to `client.notes`. It runs in this order.
-
-1. It checks the deposit against the Chamber's own rules and refuses, with nothing sent, on a failure in the table below.
-2. It sends the approve to `book.token`, naming the Reserve as spender.
-3. It sends `Chamber.deposit`, the overload with `refundTo` when one is given.
-4. It reads the note from the receipt's `NoteAppended` or `DepositQueued` log, or from the adapter's `(noteHash, depositId)` result.
-
-| Refusal | Message |
-| --- | --- |
-| Amount is zero or less | `Enter a whole amount above zero.` |
-| Inflows are paused | `Deposits are paused.` |
-| The Reserve has not listed the asset | `This reserve does not accept this token.` |
-| Amount is below the Reserve's minimum | `The minimum deposit at this reserve is N.` |
-
-At a Reserve without a screener, the note carries `hash` and `txIndex` and is spendable at once. At a screened Reserve, it carries `screening: "pending"`, `depositId` and `hash`, and is not spendable until `refreshScreening` sees the deposit approved.
-
-## The asset list and minimum deposit
-
-Each Reserve lists the assets it takes, each with a minimum deposit. Nothing is depositable until a holder of `ASSETS` lists the asset with `setAssetMinDeposit`, and a minimum of 0 delists it (see [Reserve administration](/sdk/reserve-administration/)). Before sending the approve, the client reads `reserveAssetMinDeposit` for `book.token`, so a rejected deposit costs no approval.
-
-## refundTo
-
-`refundTo` names who a rejected deposit refunds, and who may then reclaim it. It defaults to the sender, so a router depositing for a user names the user. The example names the user in the deposit, then calls `setDepositRefundTo` to set it again.
+The note must hold what the Reserve credits: the amount less its fee. A note created for another amount has another hash, and the owner could not spend the deposit with it.
 
 ```ts
-import { MistClient, rand, type Hex } from "@mistcash/sdk";
+import { erc20Abi, type Address, type PublicClient, type WalletClient } from "viem";
+import { type Note, type StarkProver } from "@mistcash/sdk";
+import { starkChamberAbi, starkReserveAbi } from "@mistcash/sdk/abi";
 
-declare const client: MistClient;
-declare const reserve: Hex;
-declare const amount: bigint;
-declare const userAddress: Hex;
+export async function deposit(
+  client: PublicClient,
+  wallet: WalletClient,
+  prover: StarkProver,
+  { chamber, reserve, asset }: Record<"chamber" | "reserve" | "asset", Address>,
+  owner: Note["owner"],
+  amount: bigint,
+  save: (note: Note) => Promise<void>,
+) {
+  const [account] = await wallet.getAddresses();
+  const onReserve = { address: reserve, abi: starkReserveAbi } as const;
+  const [feeBps, denominator, chainId] = await Promise.all([
+    client.readContract({ ...onReserve, functionName: "feeBps" }),
+    client.readContract({ ...onReserve, functionName: "FEE_DENOMINATOR" }),
+    client.getChainId(),
+  ]);
+  const note = await prover.note({
+    chamber_id: await prover.chamberId(BigInt(chainId), chamber),
+    reserve,
+    asset,
+    owner,
+    amount: String(amount - (amount * feeBps) / denominator),
+  });
+  await save(note);
 
-const note = await client.deposit({ reserve, id: "alice (MIST)", amount, blinding: rand(), refundTo: userAddress });
-await client.setDepositRefundTo(note.depositId!, userAddress);
+  // The Reserve pulls the asset, so the approval names it, not the Chamber.
+  const approval = await wallet.writeContract({
+    account: account!, chain: wallet.chain, address: asset, abi: erc20Abi, functionName: "approve", args: [reserve, amount],
+  });
+  await client.waitForTransactionReceipt({ hash: approval });
+
+  // The simulation returns the note hash and deposit id the call would create.
+  const { request, result: [noteHash, depositId] } = await client.simulateContract({
+    account: account!, address: chamber, abi: starkChamberAbi, functionName: "deposit",
+    args: [reserve, BigInt(note.owner_commitment), amount, asset],
+  });
+  if (noteHash !== BigInt(note.note)) throw Error("The Reserve would credit another amount");
+  const hash = await wallet.writeContract({ ...request, chain: wallet.chain });
+  const receipt = await client.waitForTransactionReceipt({ hash });
+  if (receipt.status !== "success") throw Error("The deposit reverted");
+  return { note, screened: depositId !== 0n };
+}
 ```
 
-`setDepositRefundTo(depositId, refundTo)` changes the address while the deposit is pending. Only the depositor can call it, and the zero address reverts. A Reserve without a screener has no queue, so there is nothing to refund.
+The fee can change between the simulation and the deposit. Before treating the note as spendable, check that a `NoteAppended` event of the receipt carries its hash.
 
-## Screening
+## Limits
 
-A holder of `SCREENING` names a screener for a Reserve. Deposits into that Reserve are then queued, and their notes enter a transaction tree only after the screener approves them. What the screener checks is its own policy; the SDK carries the decision and the evidence commitment. These methods read the queue and submit decisions:
-
-| Method | Does |
-| --- | --- |
-| `isScreened(reserve)` | Whether the Reserve has a screener. False when the read reverts |
-| `pendingDeposit(id)` | One queue entry: `{ depositId, depositor, status, reserve, asset, amount, noteHash }`, with `status` of `none`, `pending` or `rejected`. `none` means settled or unknown |
-| `queuedDeposits(reserve?, fromBlock?)` | The pending deposits, oldest first, from `DepositQueued` events checked against the live queue. Needs `getEvents` |
-| `refreshScreening(notes?)` | Re-reads this client's screened notes |
-| `approveDeposits(ids, evidence)`, `rejectDeposits(ids, evidence)` | The screener's decision for a batch |
-| `reclaimDeposit(id)` | Takes a queued deposit back |
-
-`refreshScreening` updates each local note from the queue state. An approved note, which is in a tree, loses its `screening` flag and gets its `txIndex`, and a note still queued keeps or takes `pending` or `rejected`. A pending note that left the queue without entering a tree is `reclaimed`, and so is a rejected deposit that leaves the queue, since rejection is final.
-
-The example below is a screener service: it reads the queue, applies its own policy and submits one decision per batch with a shared evidence hash.
-
-```ts
-import { keccak256, toHex } from "viem";
-import { MistClient, type Hex } from "@mistcash/sdk";
-
-declare const client: MistClient;
-declare const reserve: Hex;
-declare const isAllowed: (depositor: Hex) => boolean; // the screener's own policy
-
-const queue = await client.queuedDeposits(reserve);
-const approved = queue.filter((deposit) => isAllowed(deposit.depositor));
-const rejected = queue.filter((deposit) => !isAllowed(deposit.depositor));
-
-// evidence is a bytes32 commitment to the off-chain screening record
-const evidence = keccak256(toHex(JSON.stringify({ approved, rejected }, (_key, value) => (typeof value === "bigint" ? value.toString() : value))));
-await client.approveDeposits(approved.map((deposit) => deposit.depositId), evidence);
-await client.rejectDeposits(rejected.map((deposit) => deposit.depositId), evidence);
-```
-
-- A batch skips ids that are no longer pending, for example one already reclaimed.
-- Approval rejects a deposit whose note is already in a tree (`DepositDuplicateRejected`) instead of reverting, so a mined `approveDeposits` does not mean every id was approved. `refreshScreening` reads the outcome.
-- The Chamber reads the screener when a deposit is decided, so a new screener decides every deposit still queued.
-- Notes with `screening` set are never picked as spend inputs.
-
-## Reclaiming
-
-Who may call `reclaimDeposit`, and who receives the refund, depends on the deposit's status.
-
-| Deposit status | Who may call `reclaimDeposit` | Who is paid |
+| Check | Read | Revert |
 | --- | --- | --- |
-| Pending | The depositor only | The depositor |
-| Rejected | The depositor or `refundTo` | `refundTo`, which is the depositor when none was named |
+| The asset is listed | `reserveAssetMinDeposit(reserve, asset)` on the Chamber is not 0 | `Chamber: asset not allowed` |
+| The minimum, on the amount less the fee | The same value | `Chamber: deposit below minimum` |
+| The maximum, on the amount before the fee | `assetMaxAmount(asset)` on the Reserve. 0 means none | `Reserve: amount above maximum` |
+| Deposits are open | `inflowsPaused()` on the Chamber | `Chamber: inflows paused` |
 
-Reclaiming is never paused, so neither a screener nor a pause can trap a deposit. After a reclaim, the client marks the matching local note `reclaimed`. Pass the deposit id to `reclaimDeposit`:
+## Screened deposits
 
-```ts
-import { MistClient } from "@mistcash/sdk";
+When `reserveScreeners(reserve)` is not zero, the deposit waits for the Reserve's screener. `deposit` returns a non-zero `depositId`, and the receipt carries `DepositQueued` instead of `NoteAppended`. The note is spendable once the screener approves it, which emits `DepositApproved`.
 
-declare const client: MistClient;
-declare const depositId: string;
+| Status | Who can take it back | Who is paid |
+| --- | --- | --- |
+| Pending | The depositor | The depositor |
+| Rejected | The depositor or `refundTo` | `refundTo`, the depositor by default |
+| Approved | Nobody: the note is in the tree | |
 
-await client.reclaimDeposit(depositId);
-```
+`Chamber.reclaimDeposit(depositId)` takes a deposit back, with its fee, and works during a pause. `deposit` takes `refundTo` as an optional fifth argument, and the depositor can change it with `setDepositRefundTo` while the deposit is pending. A contract that deposits for a user names the user. See [Screening](/contracts/chamber/#screening).
+
+A screener reads the queue from `DepositQueued` events and calls `approveDeposits(ids, evidence)` or `rejectDeposits(ids, evidence)`.
+
+## Native currency
+
+[`EthDepositor`](/contracts/helpers/#ethdepositor) wraps native currency and deposits it as WETH in one transaction, at a Reserve that lists WETH and has no screener.
