@@ -90,15 +90,11 @@ Record an index as used before the proof leaves the device, even if the spend la
 Store a note before sending the transaction that creates it. After a reload, `noteIndexPlusOne` shows whether it settled and `nullified` whether it was spent:
 
 ```ts
-import { createPublicClient, http } from "viem";
-import { DEPLOYMENTS, type Note } from "@mistcash/sdk";
+import type { Address, PublicClient } from "viem";
+import type { Note } from "@mistcash/sdk";
 import { starkChamberAbi } from "@mistcash/sdk/abi";
 
-declare const rpcUrl: string;
-const client = createPublicClient({ transport: http(rpcUrl) });
-const { chamber } = DEPLOYMENTS[await client.getChainId()]!;
-
-export async function isSpendable(note: Note) {
+export async function isSpendable(client: PublicClient, chamber: Address, note: Note) {
   const read = { address: chamber, abi: starkChamberAbi } as const;
   const [index, spent] = await Promise.all([
     client.readContract({ ...read, functionName: "noteIndexPlusOne", args: [BigInt(note.note)] }),
@@ -107,5 +103,7 @@ export async function isSpendable(note: Note) {
   return index !== 0n && !spent;
 }
 ```
+
+Use the Chamber address from the deployment book or the [local devnet](/sdk/local-devnet/).
 
 These two reads tell the RPC operator which note the application asks about. `readStarkState` returns every note hash in `trees.notes.leaves`, which an application can search locally.

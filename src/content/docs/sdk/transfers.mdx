@@ -20,7 +20,7 @@ Every transfer and withdrawal is one spend: two input notes, two outputs and an 
 | `trees` | The three trees, with `trees.notes.leaves` in global index order |
 | `logs` | The event logs, for `prover.audit` |
 
-- Start from the deployment: pass `BigInt(DEPLOYMENTS[chainId].deployBlock)`.
+- Use the Chamber and deployment block from the deployment book or the [local devnet](/sdk/local-devnet/).
 - The RPC must serve every log of the Chamber and the Reserve from that block in one `eth_getLogs` request.
 - Read the state again for each spend. A proof's zkState root stays valid for 10 minutes after it is superseded, unless a Reserve [turns registration on](/contracts/trees-and-roots/#the-root-window).
 
@@ -65,20 +65,21 @@ It publishes the sender, the hashes of both spent notes, both output owner commi
 
 ```ts
 import { toHex, type Address, type Hex, type PublicClient, type WalletClient } from "viem";
-import { DEPLOYMENTS, readStarkState, type Note, type OwnerKey, type StarkProver } from "@mistcash/sdk";
+import { readStarkState, type Note, type OwnerKey, type StarkProver } from "@mistcash/sdk";
 
 /** Pay `payment` from `input` at a Reserve with registration off. Returns the change. */
 export async function pay(
   client: PublicClient,
   submitter: WalletClient,
   prover: StarkProver,
+  chamber: Address,
+  deployBlock: bigint,
   sender: OwnerKey,
   input: Note,
   payment: { owner_commitment: Hex; amount: string },
   save: (note: Note) => Promise<void>,
 ) {
-  const book = DEPLOYMENTS[await client.getChainId()]!;
-  const state = await readStarkState(client, prover, book.chamber, input.reserve, BigInt(book.deployBlock));
+  const state = await readStarkState(client, prover, chamber, input.reserve, deployBlock);
   if (state.registration_required) throw Error("This Reserve needs a registered key");
 
   const mine = (amount: bigint) =>
@@ -99,7 +100,7 @@ export async function pay(
   });
 
   const [account] = await submitter.getAddresses();
-  const hash = await submitter.sendTransaction({ account: account!, chain: submitter.chain, to: book.chamber, data });
+  const hash = await submitter.sendTransaction({ account: account!, chain: submitter.chain, to: chamber, data });
   const receipt = await client.waitForTransactionReceipt({ hash });
   if (receipt.status !== "success") throw Error("The spend reverted. Check whether the note is already spent");
   return change;

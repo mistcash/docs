@@ -55,17 +55,18 @@ A removed member can spend privately for at most 10 more minutes, until the last
 
 ```ts
 import type { Address, Hex, PublicClient } from "viem";
-import { DEPLOYMENTS, readStarkState, type StarkProver } from "@mistcash/sdk";
+import { readStarkState, type StarkProver } from "@mistcash/sdk";
 
 export async function audit(
   client: PublicClient,
   prover: StarkProver,
+  chamber: Address,
+  deployBlock: bigint,
   reserve: Address,
   asset: Address,
   members: { owner: Hex; ukx: Hex }[],
 ) {
-  const { chamber, deployBlock } = DEPLOYMENTS[await client.getChainId()]!;
-  const { chamberId, logs } = await readStarkState(client, prover, chamber, reserve, BigInt(deployBlock));
+  const { chamberId, logs } = await readStarkState(client, prover, chamber, reserve, deployBlock);
   // Any note of the Reserve carries its custody.
   const { custody } = await prover.note({
     chamber_id: chamberId, reserve, asset, owner: members[0]!.owner, amount: "0",
@@ -74,7 +75,7 @@ export async function audit(
 }
 ```
 
-Each entry of `messages` holds:
+Use the Chamber and deployment block from the deployment book or the [local devnet](/sdk/local-devnet/). Each entry of `messages` holds:
 
 | Field | Meaning |
 | --- | --- |
