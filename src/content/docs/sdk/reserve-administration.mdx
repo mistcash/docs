@@ -75,7 +75,9 @@ export async function audit(
 }
 ```
 
-Use the Chamber and deployment block from the deployment book or the [local devnet](/sdk/local-devnet/). Each entry of `messages` holds:
+Take `chamber` and `BigInt(deployBlock)` from the network's address book: `DEPLOYMENTS[chainId]` on a public network, or [`book.json`](/sdk/local-devnet/#the-run-directory) on the local devnet.
+
+Each entry of `messages` holds:
 
 | Field | Meaning |
 | --- | --- |

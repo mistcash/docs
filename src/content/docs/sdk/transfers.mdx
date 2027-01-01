@@ -20,7 +20,7 @@ Every transfer and withdrawal is one spend: two input notes, two outputs and an 
 | `trees` | The three trees, with `trees.notes.leaves` in global index order |
 | `logs` | The event logs, for `prover.audit` |
 
-- Use the Chamber and deployment block from the deployment book or the [local devnet](/sdk/local-devnet/).
+- Take `chamber` and `BigInt(deployBlock)` from the network's address book: `DEPLOYMENTS[chainId]` on a public network, or [`book.json`](/sdk/local-devnet/#the-run-directory) on the local devnet.
 - The RPC must serve every log of the Chamber and the Reserve from that block in one `eth_getLogs` request.
 - Read the state again for each spend. A proof's zkState root stays valid for 10 minutes after it is superseded, unless a Reserve [turns registration on](/contracts/trees-and-roots/#the-root-window).
 

@@ -104,6 +104,6 @@ export async function isSpendable(client: PublicClient, chamber: Address, note: 
 }
 ```
 
-Use the Chamber address from the deployment book or the [local devnet](/sdk/local-devnet/).
+Take `chamber` from the network's address book: `DEPLOYMENTS[chainId]` on a public network, or [`book.json`](/sdk/local-devnet/#the-run-directory) on the local devnet.
 
 These two reads tell the RPC operator which note the application asks about. `readStarkState` returns every note hash in `trees.notes.leaves`, which an application can search locally.
