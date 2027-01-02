@@ -4,7 +4,7 @@ Public protocol, circuit, contract and `@mistcash/sdk` documentation built with 
 
 ## Quick start
 
-Requires Node.js 22+ (see `.nvmrc`).
+Requires Node.js 22.23.4 or later (see `.nvmrc`).
 
 ```sh
 npm ci

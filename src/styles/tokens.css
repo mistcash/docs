@@ -64,7 +64,7 @@
 :root,
 ::backdrop,
 .page > .header,
-starlight-menu-button,
+.sl-menu-button,
 .mist-dark {
   --mist-fg: var(--mist-fog);
   --mist-fg-2: rgb(238 242 255 / 0.74);

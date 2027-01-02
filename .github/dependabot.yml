@@ -7,6 +7,11 @@ updates:
     groups:
       npm-dependencies:
         patterns: ["*"]
+    ignore:
+      # @astrojs/check and scripts/check-samples.mjs need the TypeScript JS
+      # compiler API, which TypeScript 7 does not ship.
+      - dependency-name: typescript
+        versions: [">=7"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
