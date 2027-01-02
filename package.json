@@ -18,18 +18,18 @@
     "test": "node --test \"scripts/*.test.mjs\""
   },
   "dependencies": {
-    "@astrojs/starlight": "^0.34.0",
-    "astro": "^5.7.0",
-    "sharp": "^0.33.0"
+    "@astrojs/starlight": "^0.43.4",
+    "astro": "^7.5.5",
+    "sharp": "^0.35.6"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22.23.4"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
     "@mistcash/sdk": "https://codeload.github.com/mistcash/sdk/tar.gz/9c11a3fbc99417ce54169aecfbcf2ec041294cef",
-    "@types/node": "^22.20.8",
-    "linkinator": "^6.3.0",
+    "@types/node": "^26.6.12",
+    "linkinator": "^8.1.0",
     "typescript": "^6.0.3",
     "viem": "^2.58.16"
   }
