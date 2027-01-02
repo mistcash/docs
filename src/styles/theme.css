@@ -138,7 +138,7 @@ site-search dialog::backdrop {
 }
 
 /* Mobile menu toggle: a square control, not Starlight's circle. */
-starlight-menu-button button {
+.sl-menu-button {
   border: 1px solid var(--mist-line-strong);
   border-radius: var(--mist-radius);
   background: transparent;
@@ -147,16 +147,16 @@ starlight-menu-button button {
   padding: 0;
 }
 @media (max-width: 49.99rem) {
-  starlight-menu-button button {
+  .sl-menu-button {
     display: grid;
     place-items: center;
   }
 }
-starlight-menu-button button svg {
+.sl-menu-button svg {
   width: 1.5rem;
   height: 1.5rem;
 }
-starlight-menu-button[aria-expanded="true"] button {
+.sl-menu-button:has(~ :popover-open) {
   background: color-mix(in srgb, var(--mist-fg) 8%, transparent);
 }
 
