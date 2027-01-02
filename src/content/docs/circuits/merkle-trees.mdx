@@ -1,6 +1,6 @@
 ---
 title: Merkle trees
-description: "The 4-ary HM4 Merkle tree behind the transactions, zkState and registered-users trees: the node hash, prover-ordered insertion, the 30-element proof and its cost."
+description: "The positional 4-ary Merkle tree behind the transactions, zkState and registered-users trees: the node hash, the 30-sibling proof, removals and the roots a spend may use."
 sidebar:
   order: 4
 ---
@@ -9,78 +9,66 @@ import Cell from "../../../components/diagrams/Cell.astro";
 import Move from "../../../components/diagrams/Move.astro";
 import Moves from "../../../components/diagrams/Moves.astro";
 
-MIST uses three Merkle trees, the transactions, zkState and registered-users trees, and all three share one shape: depth 10, four children per node and a node hash that sorts its children. A membership proof is 30 field elements, three siblings for each level.
+MIST uses three kinds of Merkle tree, the transactions, zkState and registered-users trees, and all share one shape: depth 10, four children per node, each child in its own slot. A membership proof is the leaf's index and 30 siblings, three for each level.
 
 ## Node hash
 
-`HM4` hashes four children, with zero standing for a missing child. With the children sorted so that `a <= b <= c <= d`, the node is:
+```text
+node = H_node(c0 ‖ c1 ‖ c2 ‖ c3)
+```
 
-- If `a`, `b` and `c` are all zero, the node is `d`: a node with one non-zero child passes it through unchanged, and a node with none is zero.
-- Otherwise the node is one evaluation of the width-4 Poseidon2 permutation over `(a, b, c, d)`, read as `state[0] + state[1]`.
+- Children keep their order, so swapping two different children gives another node.
+- A missing child is zero, and a lone child is hashed with three zero siblings.
+- The root is the level-10 node. An empty tree's root is zero.
 
-Each node costs at most one permutation. Because `HM4(x, 0, 0, 0) == x`, a tree with few leaves needs no padding levels: the levels above its height pass the value through to depth 10. An empty tree's root is zero.
+## Folding a proof
 
-## Prover-ordered insertion
-
-In the circuit, each level takes the running value and three siblings `w0 <= w1 <= w2` from the proof, and three conditional swaps place the running value among them before the permutation runs.
+The leaf index, written as ten base-4 digits with the lowest level first, gives the path. The digit at each level says which of the four slots the running value takes; the three siblings fill the others in order.
 
 <Moves
-  label="One Merkle level in the circuit. First, three siblings from the proof in ascending order. Second, three conditional swaps insert the running value among them, in sorted position for an honest prover. Third, the four values hash to the parent node, or pass a lone non-zero child through."
-  caption="One level of the fold. The coral cell is the running value, inserted among its siblings. Ten levels of this make one membership proof."
+  label="One Merkle level. First, three siblings from the proof in slot order. Second, the level's digit of the leaf index places the running value in one of four slots. Third, the four values hash to the parent node."
+  caption="One level of the fold. The coral cell is the running value, placed in the slot its index names. Ten levels of this make one membership proof."
 >
-  <Move title="1 Siblings" note="Three siblings from the proof, ascending. A missing child is zero.">
+  <Move title="1 Siblings" note="Three siblings from the proof, in slot order. A missing child is zero.">
     <Cell state="recorded" />
     <Cell state="recorded" />
     <Cell state="recorded" />
   </Move>
-  <Move title="2 Insert" note="Three swaps, each on a boolean the prover supplies, place the running value.">
+  <Move title="2 Place" note="The digit of the leaf index picks the running value’s slot.">
     <Cell state="recorded" />
     <Cell state="followed" />
     <Cell state="recorded" />
     <Cell state="recorded" />
   </Move>
-  <Move title="3 Parent" note="One permutation, read as state 0 plus state 1. The parent is the next level’s running value.">
+  <Move title="3 Parent" note="One hash. The parent is the next level’s running value.">
     <Cell state="recorded" />
   </Move>
 </Moves>
 
-Each swap bit comes from a solver hint that compares the running value with the sibling, so an honest prover inserts it in sorted position. The circuit constrains each bit only to be boolean, yet membership holds only for the sorted order: the Chamber, each Reserve and the native Go tree build every node over sorted children, so any other order hashes to a different parent and the fold misses the root.
+In a spend, the index and the siblings are private inputs. The proof publishes the root and neither the leaf nor its position.
 
-## Proof shape
-
-A proof has 10 levels of three siblings, ascending within each level, so 30 elements. Missing children are zero, so every level above the tree's height is all zeros.
+## Proof sources
 
 | Source | Returns |
 | --- | --- |
-| `Chamber.merkleProof(index)` | The 30-element proof for global note index `index`, against the current root of that note's transactions tree |
-| `Reserve.registeredUserProof(index)` | The 30-element proof for the user at `index`, against the Reserve's users root |
-| [`circuits/lib/merkle`](https://github.com/mistcash/core/tree/ead766cef94d2821ba7474784864e40dba986d40/circuits/lib/merkle) | The native Go tree, `NativeHM4Tree`, with `NativeHM4ProveAt(idx)` |
+| `Chamber.merkleProof(index)` | The 30 siblings of the note at global index `index`, against the current root of that note's transactions tree |
+| `Reserve.registeredUserProof(index)` | The 30 siblings of the user leaf at `index`, against the Reserve's users root |
 
-The contracts return a flat array, level by level, and the circuit takes the same values as `[10][3]`.
+The contracts return a flat array, three siblings per level from the leaves up, with the path's own slot left out. The SDK's prover takes each tree as its list of leaves, which [`readStarkState`](/sdk/transfers/#read-the-state) reads from events, and builds every proof itself.
 
-## Properties
+## Zero leaves
 
-- **Position independence.** Because `HM4` sorts its children, a proof shows that a leaf is in the tree but not where, and nothing in the protocol depends on a leaf's position today. A future rule that does must bind the index itself.
-- **Pass-through.** A node's value is a valid leaf at any depth, the root included. This is not exploitable: spending a note needs a Poseidon2 preimage of a note hash, and the fixed 30-element proof pins the depth for the circuit.
-- **Updates.** Zeroing a leaf, which is how a Reserve removes a user, recomputes its ancestors over the same zero-padded groups. Only because `HM4` sorts does the result equal a fresh tree built over the same leaves with that one set to zero.
+- **A zero leaf is not a member.** Zero stands for an empty slot, so a proof of a zero leaf shows nothing. Every real leaf is a hash.
+- **Removing a user zeroes its leaf.** The Reserve recomputes the leaf's ancestors in place. The slot stays used and the users root stays non-zero, even after the last user is removed.
 
 ## The three trees
 
-| Tree | Held by | Leaf | Capacity | Roots a spend may use |
+| Tree | Held by | Leaf | Capacity | Accepted roots |
 | --- | --- | --- | --- | --- |
 | Transactions | The Chamber, one tree per `treeId` | A note hash | 4^10 = 1,048,576 per tree. When a tree fills, the next one opens | Every root any transactions tree has had |
-| zkState | The Chamber | `H3(reserve, reserveConfig, usersRoot)`, one per Reserve | 4^10 Reserves | The current root, or one superseded less than 10 minutes ago and not retired by a Reserve's first registration |
-| Registered users | Each Reserve | `H2(owner, userKeyExchange)`, one per member | 4^10 leaf slots, removed users included | Proven against the users root inside the Reserve's zkState leaf |
+| zkState | The Chamber | `H_zkstate(reserveConfig ‖ usersRoot ‖ reserve)`, one per Reserve | 4^10 Reserves | The current root, or one superseded less than 10 minutes ago and not retired |
+| Registered users | Each Reserve | `H_user(owner ‖ ukx)`, one per member | 4^10 leaf slots, removed users included | The users root inside the Reserve's zkState leaf |
 
-Both inputs of a spend share one `transactions_root`, so two real notes in different transactions trees cannot be spent together.
+Both inputs of a spend share one `transactionsRoot`, so two real notes in different transactions trees cannot be spent together.
 
-## Cost
-
-| Operation | Constraints |
-| --- | --- |
-| One node, selector included | 283 |
-| One membership lookup, 10 levels | 2,821 |
-
-Counts are from core's committed constraint snapshot. Each is measured on a wrapper circuit that also asserts the result equals a public input, so each includes that one constraint: ten levels cost 2,821, not ten times 283.
-
-Every spend runs four folds, whatever its inputs: one per input note, one for the Reserve's zkState leaf and one for the sender's users leaf. The circuit computes a dummy's fold and the users fold at a Reserve without members and ignores their results, so its shape never changes.
+Every spend folds four paths, whatever its inputs: one per input note, one for the Reserve's zkState leaf and one for the sender's user leaf. The circuit ignores the result of a path the spend does not need, so its shape never changes. [Trees and roots](/contracts/trees-and-roots/) covers rollover, the views and the root window.

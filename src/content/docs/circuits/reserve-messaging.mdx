@@ -1,6 +1,6 @@
 ---
 title: Reserve messaging
-description: "How the circuit binds a spend to its Reserve's state, checks that the sender is a member, and encrypts the spend's details for the key holder with the Hash-and-Add keystream."
+description: "How a spend reports to its Reserve: the registration policy, the user leaf, the message key and keystream, public spends, and how a key holder decrypts."
 sidebar:
   order: 5
 ---
@@ -9,131 +9,110 @@ import Cell from "../../../components/diagrams/Cell.astro";
 import Move from "../../../components/diagrams/Move.astro";
 import Moves from "../../../components/diagrams/Moves.astro";
 
-On Groth16, a Reserve with members requires every sender to prove membership. The circuit encrypts spend details for the key holder. On STwo, the Reserve admin sets the [registration policy](/circuits/stark-spends/#reserve-registration).
+Every spend publishes a message that names the notes it consumed and the outputs it created. The Reserve's registration policy decides which key may encrypt it, and a sender without a key publishes it in plaintext.
 
-## The Reserve's zkState leaf
+## Registration policy
 
-The Chamber keeps one zkState leaf per Reserve:
+The Chamber owner sets a Reserve's first policy in `registerReserve(admin, keyHash, keyInputPoint, registrationRequired)`. The Reserve admin changes it with `Reserve.setRegistrationRequired(bool)`. The policy applies to every note at the Reserve, whenever it was created. A sender reads `Reserve.registrationRequired()` before spending.
+
+| `registrationRequired` | Private spend | Public spend |
+| --- | --- | --- |
+| `false` | Encrypts under any non-zero key. Use a fresh random one for each spend | Available |
+| `true` | Encrypts under a key registered for the sender | Available, including before the first user registers and after a removal |
+
+The auditor data of a private spend has the same form under both policies, so it does not show which policy the Reserve has.
+
+### The Reserve's zkState leaf
+
+The Chamber keeps one zkState leaf per Reserve, and every spend proves its Reserve's leaf is in `stateRoot`:
 
 ```text
-reserveConfig = H2(keyHash, keyInputPoint)
-stateLeaf     = H3(reserve, reserveConfig, usersRoot)
+reserveConfig = H_rsvcfg(keyHash ‖ keyInputPoint)
+leaf          = H_zkstate(reserveConfig ‖ usersRoot ‖ reserve)
 ```
 
-`keyHash` and `keyInputPoint` are two opaque field elements of Reserve metadata, which the circuit binds into the leaf as `reserveConfig` and never opens. `usersRoot` is the root of the Reserve's registered-users tree, and is zero while the tree is empty.
+`keyHash` and `keyInputPoint` are two 32-byte values of Reserve metadata, which the circuit binds into the leaf and never opens. `usersRoot` carries the policy, so a prover cannot claim another one:
 
-Because the circuit proves the leaf is in `state_root` on every spend, with messaging on or off, `usersRoot` is read off the leaf the Chamber committed, so a prover cannot claim a zero users root to skip messaging at a Reserve that has members.
-
-## Messaging on and off
-
-Messaging is on when `usersRoot` is not zero. The rules are gated with `Select` rather than by branching, so the circuit's shape and constraint count are the same either way.
-
-| Rule | `usersRoot == 0` | `usersRoot != 0` |
+| `usersRoot` in the leaf | Meaning | Spends that prove |
 | --- | --- | --- |
-| zkState leaf is in `state_root` | Checked | Checked |
-| Both inputs have the same owner | Not checked | Checked |
-| The sender is a member | Not checked | `H2(In1.Owner, userKeyExchange)` is in `usersRoot` |
-| `KeyIndex` fits in 8 bits | Checked | Checked |
-| `auditor_commitments` | Free | Equals `Fold2([privateTxKey, c0, c1, c2, c3, c4])` |
+| 0 | Registration is off | Private under any key, and public |
+| 1 | Registration is on and no user has registered | Public only: no path folds to 1 |
+| The users-tree root | Registration is on | Private under a registered key, and public |
 
-A new Reserve's leaf is `H3(reserve, reserveConfig, 0)`, so it is spendable from its first block with no sync step. Messaging switches on when the first user registers, and from then on it applies to every note at that Reserve, notes created earlier included. It never switches off: a removal that would leave the users tree empty reverts, and the Chamber refuses a users root that returns to zero.
+[Trees and roots](/contracts/trees-and-roots/#the-root-window) gives the effect of each change on proofs in flight.
 
-When a Reserve's users root first becomes non-zero, the Chamber stops accepting every superseded zkState root at once, because those roots hold a zero users root for that Reserve and would let a spend skip messaging.
+## Registered users
 
-:::caution[Unregistered and removed holders cannot spend at a Reserve with members]
-A deposit cannot check membership, because the owner commitment hides the owner. A holder who deposited before being registered, or before the Reserve had members, cannot spend or withdraw until they are registered. A removed member is in the same position once the 10-minute grace window has passed. An exit spend that lets any owner withdraw in public is **Planned**.
+A member's leaf is `H_user(owner ‖ ukx)`. `owner` is the owner of the notes the member spends, a MIST Address or a padded wallet address. `ukx` is a 32-byte secret the member and the Reserve's key holder agree off-chain. Each Reserve chooses how they agree it.
+
+:::caution[The key must be secret and random]
+`ukx` must be the output of a full-entropy key exchange and must never appear on-chain. The leaf is public, so a guessable key can be brute-forced, and whoever learns the key can read every message under it.
 :::
 
-## Membership
-
-A member's leaf is `H2(owner, userKeyExchange)`, where `owner` is the owner of the notes the member spends (a MIST Address or a wallet address) and `userKeyExchange` is a value the member and the key holder agree off-chain. `userKeyExchange` never appears on-chain and must be a full-entropy key-exchange output, or the public leaf could be brute-forced; the protocol does not fix the exchange.
-
-The Reserve's registrar adds the leaf, and only this hash goes on-chain. Removing a member sets the leaf to zero, but a removed member can still prove against a zkState root that holds their leaf until that root leaves the 10-minute grace window. After that, their notes at the Reserve are frozen until they are registered again. [Contracts](/contracts/) covers registration and removal.
+A `USERS` holder, usually the [registrar](/contracts/registrar/), adds the leaf while registration is on. Removing a member zeroes the leaf. A removed member can still prove against a zkState root that holds the leaf until that root expires, at most 10 minutes later. After that the member can make public spends, or register again.
 
 ## Key and keystream
 
-The spend picks a `KeyIndex` from 0 to 255 and derives a fresh key:
+The spend picks a `keyIndex` from 0 to 255 and derives a key for this message alone:
 
 ```text
-k = H2(userKeyExchange, keyIndex)
+k            = H_enckey(ukx ‖ keyIndex)
+privateTxKey = H_txkey(k)
+keystream    = H_stream(k ‖ 0) ‖ H_stream(k ‖ 1) ‖ H_stream(k ‖ 2)
+ciphertext   = message XOR keystream[0..184]
 ```
 
-Hash-and-Add is a stream cipher on the width-4 Poseidon2 permutation `P4`. The block at counter `s` permutes `(k, s, s + 1, s + 2)` and emits three masked elements:
+- **The identifier** is `privateTxKey`. The Chamber files each spend under it once, across every Reserve.
+- **The message** is the 184 bytes of [auditor data](/circuits/public-inputs/#auditor-data) after the identifier: both input note hashes, both output owner commitments, both output amounts and the asset.
 
-```text
-e_j = P4(k, s, s + 1, s + 2)[j + 1] - k,   j = 0, 1, 2
-```
-
-Blocks advance the counter by 3, and messaging starts the stream at `s = 0`. `state[0]` and the raw lanes never leave the block, so a known plaintext reveals only a masked value.
-
-- **The identifier** is the stream's first element, `P4(k, 0, 1, 2)[1] - k`. Core calls it `privateTxKey`, and it encrypts nothing.
-- **The keystream** is the rest of the stream in order: the last two elements of block 0, then three per block.
-- **Encryption** is `c_i = m_i + κ_i mod r`. Decryption subtracts the same keystream.
+The same key and index give the same keystream, so two different messages under one index can reveal each other. A sender counts an index as used once a proof made with it leaves the device, whether or not the spend settles.
 
 <Moves
-  label="Reserve messaging in three steps. Key: the member's key exchange and a key index give a fresh key, never published. Stream: two permutation blocks emit the identifier and five keystream elements. Published: six elements in calldata, the identifier followed by five ciphertexts, whose fold is the public input auditor_commitments."
-  caption="Two blocks cover the identifier and five ciphertexts. The coral cell is the identifier, the one element the key holder searches for. Everything published is calldata."
+  label="Reserve messaging in three steps. Key: the shared secret and a key index give a key for this message, never published. Stream: three hashes of the key give the keystream. Published: the identifier, followed by the encrypted message."
+  caption="One message. The coral cell is the identifier, the value the key holder searches for. The identifier and the ciphertext are the last 216 public bytes of the spend."
 >
-  <Move title="1 Key" note="The key exchange and a key index give the key. Neither is published.">
+  <Move title="1 Key" note="The shared secret and a key index give the key. Neither is published.">
     <Cell state="hidden" />
     <span class="mist-lane" aria-hidden="true"></span>
     <Cell state="hidden" />
   </Move>
-  <Move title="2 Stream" note="Block 0 emits the identifier and two keystream elements. Block 1 emits three more." chips={["Block 0", "Block 1"]} />
-  <Move title="3 Six published" note="The identifier, then five ciphertexts. Their fold is auditor_commitments.">
+  <Move title="2 Stream" note="Three hashes of the key give 192 bytes. The message uses the first 184." chips={["Block 0", "Block 1", "Block 2"]} />
+  <Move title="3 Published" note="The identifier, then 184 encrypted bytes.">
     <Cell state="followed" />
-    <Cell state="recorded" />
-    <Cell state="recorded" />
     <Cell state="recorded" />
     <Cell state="recorded" />
     <Cell state="recorded" />
   </Move>
 </Moves>
 
-## The six commitments
+The circuit computes the message and its encryption from the spend's own private data, so a sender cannot publish a message that differs from the spend.
 
-The plaintext is fixed by `ReservePlaintext` in [`circuits/src/primary.go`](https://github.com/mistcash/core/blob/ead766cef94d2821ba7474784864e40dba986d40/circuits/src/primary.go). A spend publishes either nothing or exactly these six elements:
+## Public spends
 
-| Element | Contents |
-| --- | --- |
-| 0 | `privateTxKey`, the identifier |
-| 1 | Ciphertext of the asset address |
-| 2 | Ciphertext of output 1's owner commitment |
-| 3 | Ciphertext of output 1's amount |
-| 4 | Ciphertext of output 2's owner commitment |
-| 5 | Ciphertext of output 2's amount |
+A sender can transfer or withdraw without a key at any Reserve. The proof checks each real input against the transactions tree and conserves value as in any spend. It requires one owner for both inputs, a dummy included, and publishes that owner. The identifier is zero and the message is in plaintext.
 
-Their fold is the public input:
+:::caution[Public payment details remain on-chain]
+A public spend reveals the sender, the hashes of both spent notes, both output owner commitments, both output amounts and the asset. The Reserve can be worked out too, by checking the new note hashes against each registered Reserve. The sender appears as a wallet address, contract address or MIST Address. Recipients appear only as owner commitments. The owner's secret and every note's blinding stay private.
+:::
 
-```text
-auditor_commitments = H2(H2(H2(H2(H2(e0, e1), e2), e3), e4), e5)
-```
-
-The circuit fixes only the fold. `Chamber.handleZkp` takes the six elements as `auditorCommitments_` and requires each to be below the field order and the six to fold to input 13, or an empty array when input 13 is 0. It then files the spend under element 0 in `privateTxCommitments`, reverts with `private tx key used` if that identifier was filed before, and emits `PrivateTransfer(privateTxKey, newNote1, newNote2, commitments)`.
-
-At a Reserve without members, `auditor_commitments` is free: a spend there may publish nothing, which leaves `auditor_commitments = 0`, or six elements of its choosing. To anyone without the key, ciphertexts and identifiers look uniformly random, so random elements look the same.
+The Chamber emits `PublicTransfer(owner, newNote1, newNote2, plaintext)` for a public spend and `PrivateTransfer(privateTxKey, newNote1, newNote2, auditorData)` for a private one. It never files the zero identifier, so any number of public spends can settle.
 
 ## Decryption
 
-The key holder holds each member's `userKeyExchange`; for each member and each key index from 0 to 255, it derives `k`, computes the identifier and looks it up in `privateTxCommitments` or in `PrivateTransfer` events, where it is indexed. A match gives the six elements, and subtracting the keystream gives the plaintext.
+The key holder holds each member's `ukx`. For each member and each key index from 0 to 255 it derives the identifier and looks it up in `PrivateTransfer` events, where it is indexed, or in `privateTxCommitments`. A match gives the key, and the keystream opens the message. The SDK does this with [`prover.audit`](/sdk/reserve-administration/#read-members-spends).
 
 | The key holder learns | The key holder does not learn |
 | --- | --- |
-| Which member sent the spend, the asset, both output owner commitments and both output amounts | Who the recipients are: they appear only as owner commitments. The two input amounts one by one |
+| Which member sent the spend, the notes it consumed, the asset, both output owner commitments and both output amounts | Who the recipients are: they appear only as owner commitments. The key holder recognises a recipient who is also a member once that member spends the note |
 
-Handing one spend's `k` to a reviewer reveals that spend only, because recovering `userKeyExchange` from `k` is a preimage problem. The ciphertext is not addressed to the recipient, so a recipient cannot use it to find their note.
+The consumed note hashes let the key holder follow value from one member spend to the next.
+
+Handing one spend's `k` to a reviewer reveals that spend and its Reserve only, because recovering `ukx` from `k` is a preimage problem. The message is not addressed to the recipient, who learns of the note from the sender.
 
 ## Limits
 
 | Limit | Effect |
 | --- | --- |
-| 256 identifiers per key exchange | `KeyIndex` is range-checked to 8 bits. After 256 messaging spends a member needs a new key exchange and a new registration |
-| One namespace for every Reserve | The Chamber files identifiers first come, first served across all Reserves, and the record names no Reserve. Whoever holds a member's key exchange can derive that member's identifiers and file a real spend under one first. At a Reserve without members anyone can file under any identifier |
-| Calldata is public | Hash-and-Add is symmetric and hides the plaintext only from someone without the key exchange, so the long-term privacy of the ciphertexts rests on the key exchange the Reserve picks |
-| Sender only | The record identifies the sender and carries no beneficiary record or per-input record |
-
-Sequential, owner-bound identifiers, which remove the 256 cap and stop identifier squatting, are **Planned**.
-
-## Cost
-
-A keystream block costs the same however many of its elements are used. Core's committed constraint snapshot records 265 constraints for one or two plaintexts and 529 for three, each measured on a wrapper circuit that adds one equality assertion. Messaging's identifier and five ciphertexts take two blocks, and the snapshot has no entry for five plaintexts on its own.
+| 256 messages per key | `keyIndex` is one byte. After 256 private spends a member needs a new `ukx` and a new registration |
+| One namespace for every Reserve | An identifier can be filed once across all Reserves, so whoever knows a `ukx` can use up its identifiers. Where registration is off, a fresh random key for each spend avoids this |
+| Calldata is public | The encryption hides the message only from someone without the key, so its long-term privacy rests on the key exchange the Reserve picks |

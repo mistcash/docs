@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Generates src/data/stark-deployments.json, the STwo address books the site
+// Generates src/data/stark-deployments.json, the address books the site
 // renders, from the books core publishes in deployments/stark/<chainId>.json.
 // Usage: npm run deployments          (regenerate)
 //        npm run deployments:check    (exit 1 if the committed file is stale)
@@ -39,7 +39,7 @@ function normalize(file, raw) {
 
 const files = (existsSync(BOOKS) ? readdirSync(BOOKS) : []).filter((f) => /^\d+\.json$/.test(f));
 if (files.length === 0) {
-  console.error(`No STwo address books in ${BOOKS}. Set MIST_CORE to the core checkout.`);
+  console.error(`No address books in ${BOOKS}. Set MIST_CORE to the core checkout.`);
   process.exit(1);
 }
 const books = Object.fromEntries(

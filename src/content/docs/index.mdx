@@ -20,7 +20,7 @@ import RuledIndex from "../../components/RuledIndex.astro";
 
 MIST is a protocol for private payments of ERC-20 assets on EVM chains. Value lives in private notes: a note is a hash that commits to an amount of one asset, its owner and the Reserve that holds it. Nobody can read a note from the chain; instead, its owner proves facts about it in zero knowledge.
 
-A spend consumes up to two notes, creates two new ones and can also pay a public address. Observers see two nullifiers, which mark the inputs as spent, and two new note hashes. A private payment hides the asset and amounts. A [public STwo spend](/circuits/stark-spends/#public-spends) reveals them along with the sender, the spent notes and the output owner commitments.
+A spend consumes up to two notes, creates two new ones and can also pay a public address. Observers see two nullifiers, which mark the inputs as spent, and two new note hashes. A private spend hides the notes it consumed, the recipients and how the value splits between them. A [public spend](/circuits/reserve-messaging/#public-spends) discloses the sender, the spent notes, the output owner commitments, the amounts and the asset, from which anyone can work out the Reserve.
 
 ## Separate custody, one shared record
 
@@ -36,12 +36,12 @@ Funds under different rules never mix, yet the Chamber records private payments 
 Each Reserve follows its own rules.
 
 - **Asset list.** A Reserve accepts only the assets its admin lists, each with a minimum deposit.
-- **Registration.** On Groth16, a Reserve with members lets only members spend. The Reserve admin controls [STwo registration](/circuits/stark-spends/#reserve-registration). Disabling it lets users spend without joining. When the Reserve requires registration, a sender without a registered key can still transfer or withdraw publicly.
+- **Registration.** The Reserve admin decides whether a private spend needs a registered key. A holder without one can still transfer or withdraw with a public spend.
 - **Deposit screening.** A screener approves or rejects each deposit before its note joins the record. A depositor can always reclaim a pending deposit. A rejected deposit is refunded to the address the depositor named, the depositor by default.
-- **Key-holder visibility.** A spend with a registered key lets the key holder identify the sender and read the asset, output amounts and recipient commitments.
+- **Key-holder visibility.** A private spend with a registered key lets the key holder identify the sender and read the asset, the output amounts, the recipient commitments and the notes spent.
 
 :::note[Scope of these docs]
-These pages mark features that are not built as Planned. Most pages describe the contracts of the [Groth16 deployments](/contracts/deployments/#groth16), whose keys come from a single-party setup. The [STwo deployment](/contracts/deployments/#stwo) runs the protocol in [STARK spend proofs](/circuits/stark-spends/).
+The [published deployment](/contracts/deployments/) uses mock assets. Independent review of the proof system and its verifier is pending, so do not use it with real funds. These pages mark features that are not built as Planned.
 :::
 
 ## Where to go next
@@ -50,9 +50,9 @@ These pages mark features that are not built as Planned. Most pages describe the
   items={[
     { href: "/how-it-works/", title: "How MIST works", body: "Notes, owners, nullifiers, the three moves of a payment and who sees what." },
     { href: "/architecture/", title: "Architecture", body: "The Chamber, Reserves, the verifier, the cryptography and the trust model." },
-    { href: "/circuits/stark-spends/", title: "STwo spends", body: "P100 proofs, registration, public transfers and withdrawals." },
-    { href: "/circuits/", title: "Groth16 circuits", body: "The inputs, checks and cost of the Groth16 spend circuit." },
-    { href: "/contracts/", title: "Contracts", body: "Chamber, Reserve, ChamberVerifier and ManagerSigRegistrar." },
-    { href: "/sdk/", title: "SDK", body: "@mistcash/sdk: proving on the user's device and the client for the contracts." },
+    { href: "/circuits/", title: "Circuits", body: "What a spend proves, its public inputs, the hashes and trees, and the STARK proof." },
+    { href: "/contracts/", title: "Contracts", body: "Chamber, Reserve, MistSpendVerifier, ManagerSigRegistrar and the helper contracts." },
+    { href: "/sdk/", title: "SDK", body: "@mistcash/sdk: proving on the user's device and reading the contracts." },
+    { href: "/guides/relay-middleware/", title: "Relay middleware", body: "Let a relayer submit a spend and take its fee from the withdrawal." },
   ]}
 />

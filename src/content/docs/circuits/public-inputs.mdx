@@ -1,65 +1,88 @@
 ---
 title: Public inputs
-description: "The 14 public inputs of PrimaryTransactionCircuit in order, how each is encoded and bound, and what one spend reveals to observers and to a Reserve's key holder."
+description: "The 568 public bytes of a MIST spend in order, how the Chamber encodes and the proof binds them, the message layout, and what one spend reveals."
 sidebar:
   order: 2
 ---
 
-A proof binds 14 public inputs. `Chamber.handleZkp` passes them to the verifier as `uint256[14] input` and decodes them into its `PublicParams` struct in the same order.
+import { publicInputVectors } from "../../../data/links";
 
-## The 14 inputs
+A proof is bound to 568 public bytes. The caller passes `Chamber.handleZkp` a typed `SpendInputs` struct and 216 bytes of auditor data, and the Chamber packs both into the bytes the verifier checks.
 
-gnark orders public inputs by field declaration in `PrimaryTransactionCircuit`, and the index is the position in `handleZkp`'s `input` array. `Withdraw` is a `note.Asset`, whose fields are `Amount` then `Addr`, so the withdrawal amount comes before its asset.
+## The struct
 
-| Index | Name | Circuit field | `PublicParams` field | Meaning |
-| --- | --- | --- | --- | --- |
-| 0 | `nullifier_1` | `Nullifier1` | `nullifier1` | Nullifier of the first input note |
-| 1 | `nullifier_2` | `Nullifier2` | `nullifier2` | Nullifier of the second input note |
-| 2 | `new_note_1` | `NewNote1` | `newNote1` | First new note hash, appended to the transactions tree |
-| 3 | `new_note_2` | `NewNote2` | `newNote2` | Second new note hash, appended after the first |
-| 4 | `transactions_root` | `TransactionsRoot` | `transactionsRoot` | The transactions-tree root both inputs are proven against |
-| 5 | `state_root` | `StateRoot` | `stateRoot` | The zkState root holding the Reserve's leaf |
-| 6 | `withdraw_amount` | `Withdraw.Amount` | `withdrawAmount` | Amount paid out on-chain, 0 for a private payment |
-| 7 | `withdraw_asset` | `Withdraw.Addr` | `withdrawAsset` | The asset paid out, 0 without a withdrawal |
-| 8 | `withdraw_reserve` | `WithdrawReserve` | `withdrawReserve` | The Reserve that pays out, 0 without a withdrawal |
-| 9 | `withdraw_to` | `WithdrawTo` | `withdrawTo` | The public recipient of a withdrawal |
-| 10 | `tx_payload` | `TxPayload` | `txPayload` | Free data the proof binds. The Chamber decodes it and does not use it |
-| 11 | `owner` | `Owner` | `owner` | The owner the Chamber compares with the caller when `auth_done = 0` |
-| 12 | `auth_done` | `AuthDone` | `authDone` | 1 when the proof authorised the spend, 0 when the caller must be `owner` |
-| 13 | `auditor_commitments` | `AuditorCommitments` | `auditorCommitments` | The `Fold2` of the six commitment elements the spend publishes, or 0 |
+```solidity
+struct SpendInputs {
+  uint256 nullifier1;
+  uint256 nullifier2;
+  uint256 newNote1;
+  uint256 newNote2;
+  uint256 transactionsRoot;
+  uint256 stateRoot;
+  uint128 withdrawAmount;
+  address withdrawAsset;
+  address withdrawReserve;
+  address withdrawTo;
+  uint256 txPayload;
+  uint256 owner;
+  bool authDone;
+}
+```
 
-The count and order are the decoding contract between the circuit, `ChamberVerifier.sol` and `Chamber.PublicParams`. Changing either means a new circuit, a new verifier and a new `PublicParams` together. Core's `TestVerifierPublicInputCountMatchesCircuit` holds all three to 14. No check compares the order field by field: the order holds because the circuit's declaration order matches `PublicParams`, and the Foundry suite replays a real proof through `handleZkp`.
+| Field | Meaning |
+| --- | --- |
+| `nullifier1`, `nullifier2` | The nullifiers of the two input notes |
+| `newNote1`, `newNote2` | The two new note hashes, appended to the transactions tree in this order |
+| `transactionsRoot` | The transactions-tree root the real inputs are proven against |
+| `stateRoot` | The zkState root holding the Reserve's leaf |
+| `withdrawAmount` | The amount paid out on-chain before the Reserve's fee, 0 for a private payment |
+| `withdrawAsset`, `withdrawReserve` | The asset paid out and the Reserve that pays, 0 without a withdrawal |
+| `withdrawTo` | The public recipient of a withdrawal |
+| `txPayload` | Free data the proof binds. The Chamber passes it to an opted-in receiver and does not use it |
+| `owner` | The owner the Chamber compares with the caller when `authDone` is false, and the sender of a public spend |
+| `authDone` | Whether the proof authorised the spend. When false the caller must be `owner` |
 
 ## Encoding
 
-- **Field elements.** Every input is an element of the BN254 scalar field, passed as a `uint256` below the field order `r`. The verifier reverts with `PublicInputNotInField` on anything larger. The check is needed because the EVM's scalar-multiplication precompile reduces its scalar: without it, `x` and `x + r` would verify alike and a spent nullifier could be replayed under its alias.
-- **Addresses.** Addresses enter the field as left-padded big-endian `uint160` values with no reduction. The Chamber requires inputs 7, 8 and 9 to be below 2^160, reverting with `address input out of range` otherwise, and reads them as `address`.
-- **`auth_done`** is 0 or 1. The circuit's `Select` constrains it to be boolean, and the Chamber reverts with `invalid authDone` on any other value.
-- **`auditor_commitments`** comes with its preimage: `handleZkp` takes a third argument, `uint256[] auditorCommitments_`, which must be six elements below `r` that fold to input 13, or empty when input 13 is 0.
+The Chamber writes the struct and the auditor data in this order. The prover and the SDK's `encodeStarkPublic` write the same bytes, and `decodeStarkPublic` reads them back. Another implementation can check itself against the <a href={publicInputVectors}>vectors</a> in the SDK repository.
+
+| Byte offset | Encoding |
+| --- | --- |
+| 0, 32 | `nullifier1` and `nullifier2`, 32 bytes each |
+| 64, 96 | `newNote1` and `newNote2`, 32 bytes each |
+| 128, 160 | `transactionsRoot` and `stateRoot`, 32 bytes each |
+| 192 | `withdrawAmount`, 16 bytes in little-endian order |
+| 208, 232, 256 | `withdrawAsset`, `withdrawReserve` and `withdrawTo`, each a 20-byte address followed by four zero bytes |
+| 280, 312 | `txPayload` and `owner`, 32 bytes each |
+| 344 | `authDone`, 0 or 1 followed by seven zero bytes |
+| 352 | `privateTxKey`, a 32-byte identifier, zero on a public spend |
+| 384 | `ciphertext`, 184 bytes: the encrypted message, or the message itself on a public spend |
+
+The 32-byte values are raw bytes, which the contracts read as big-endian `uint256`. The codec reverts with `WithdrawAmountTooLarge` when `withdrawAmount` is 2^120 or more, and with `AuditorDataLength` when the auditor data is neither empty nor 216 bytes. The proof of a valid spend always binds non-zero auditor data.
+
+### Auditor data
+
+The last 216 bytes are the auditor data: the 32-byte identifier, then the 184-byte message.
+
+| Message offset | Field |
+| --- | --- |
+| 0, 32 | The note hashes of input 1 and input 2, 32 bytes each. A dummy input contributes its computed hash |
+| 64, 96 | The owner commitments of output 1 and output 2, 32 bytes each |
+| 128, 144 | The amounts of output 1 and output 2, 16 bytes each in little-endian order |
+| 160 | The asset, a 20-byte address followed by four zero bytes |
+
+Each real input's hash is the leaf an earlier spend or deposit appended, so whoever reads the message can link the spend to the notes it consumed. [Reserve messaging](/circuits/reserve-messaging/) covers the key and the encryption.
 
 ## Binding
 
-Groth16 binds a public input only through a non-zero coefficient in some constraint: an input that no constraint reads drops out of the verifier's public-input sum and can be rewritten in calldata without invalidating the proof. Every input here is read by a constraint:
-
-| Inputs | Bound by |
-| --- | --- |
-| `nullifier_1`, `nullifier_2`, `new_note_1`, `new_note_2` | Equality with the hashes the circuit computes |
-| `transactions_root` | The membership check of each input. For a dummy input the root is selected in place of the fold, which still reads it |
-| `state_root` | The Reserve's zkState membership check, which runs on every spend |
-| `withdraw_amount`, `withdraw_asset`, `withdraw_reserve` | Range check, conservation and withdrawal pinning |
-| `withdraw_to`, `tx_payload` | A square, `x * x`, whose result is unused. No other constraint reads them |
-| `owner`, `auth_done` | The authorisation gate |
-| `auditor_commitments` | The messaging equality. It is conditional, but the conditional form keeps the coefficient non-zero even when messaging is off and the value is free |
-
-The squares are needed: a linear identity would not do the same job, because its terms cancel to a zero coefficient. Core's `TestEveryPublicInputIsBound` changes each input of a real Groth16 proof in turn and requires verification to fail.
+The prover and the verifier absorb all 568 bytes into the proof's Keccak-256 transcript before any challenge is drawn, so changing one byte invalidates the proof. The circuit also ties every field except `withdrawTo` and `txPayload` to the spend's private data, as [What a spend proves](/circuits/spend/#the-rules) lists.
 
 ## What one spend reveals
 
-A spend reveals different things to an observer of the chain and to the key holder of a Reserve with registered users:
-
 | To | Learns | Does not learn |
 | --- | --- | --- |
-| Any observer | Both nullifiers and both new note hashes. Both roots. Whether a withdrawal happened, and its amount, asset, Reserve and recipient. `auditor_commitments` and its six-element preimage. `owner` and `auth_done`. Whatever is in `tx_payload` | Which notes were spent. The input amounts and how the outputs split them. The asset and the Reserve of a private payment. Who owns the new notes. Whether an input was a dummy |
-| The key holder of a Reserve with registered users | For each member spend: which member sent it, the asset, both output owner commitments and both output amounts | Who the recipients are: they appear only as owner commitments. The two input amounts one by one |
+| Any observer of a private spend | Both nullifiers and both new note hashes. Both roots. `authDone`, and `owner` when a wallet or contract authorised the spend. Whether a withdrawal happened, and its amount, asset, Reserve and recipient. The identifier and the encrypted message. Whatever is in `txPayload` | Which notes were spent. How the outputs split the value. The asset, amounts and Reserve of a payment that withdraws nothing. Who owns the new notes. Whether an input was a dummy |
+| Any observer of a public spend | All of the above, the sender, both input note hashes, both output owner commitments, both output amounts and the asset. The Reserve can be worked out too, by checking the new note hashes against each registered Reserve. | Who the recipients are: they appear only as owner commitments. A recipient who later makes a public spend of the note is identified |
+| The holder of a private spend's key | Both input note hashes, the asset, both output owner commitments and both output amounts. The Reserve, worked out the same way. With a registered key, which member sent it | Who the recipients are. The key holder recognises a recipient who is also a member once that member spends the note |
 
-Every spend has the same shape and appends two notes, zero-amount outputs included, so spends look alike. A payment inside MIST hides among the notes of every Reserve because the transactions tree is shared, whereas a withdrawal reveals its Reserve and so hides only among that Reserve's notes. A spend with `auth_done = 0` names its owner, so it gives up sender privacy.
+A private payment inside MIST hides among the notes of every Reserve because the transactions tree is shared, whereas a withdrawal reveals its Reserve and so hides only among that Reserve's notes.

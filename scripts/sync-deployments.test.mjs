@@ -50,10 +50,10 @@ test("a malformed book fails", () => {
   }
 });
 
-test("a core without STwo books fails", () => {
+test("a core without address books fails", () => {
   for (const books of [null, {}]) {
     const { status, output } = check(books);
     assert.equal(status, 1);
-    assert.match(output, /No STwo address books/);
+    assert.match(output, /No address books/);
   }
 });

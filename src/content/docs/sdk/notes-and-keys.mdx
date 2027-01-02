@@ -1,105 +1,109 @@
 ---
 title: Notes and keys
-description: "Identities, the note model, key indices and what the host must persist."
+description: "MIST identities, creating notes, who picks the blinding, message keys and key indices, and what an application must store."
 sidebar:
   order: 4
 ---
 
-The client holds a wallet's notes and key exchanges in memory and nothing more, so a host that keeps either across sessions persists them itself.
+The SDK holds no state. It creates identities and notes, and the application stores them.
 
-## Identities
+## Owners
 
-An identity is a name that decides who owns a note.
+A note's `owner` is 32 bytes, of one of two kinds:
 
-| Identity | Owner | Spend authorised by |
+| Owner | Created by | Spent with |
 | --- | --- | --- |
-| `alice` | The address `addressOf("alice")` returns, as a decimal field string | The wallet, as the caller of `handleZkp` |
-| `alice (MIST)` | A MIST Address, `H2(secret, "owner")`, where `secret` is `secretOf("alice (MIST)")` | The proof, which shows knowledge of the secret |
-
-`isMist(id)` tells the two apart, `account(id)` strips the `(MIST)` suffix, and `ownerOf` computes the owner. [Private transfers and withdrawals](/sdk/transfers/) covers what each kind means for who submits.
-
-`secretOf` is a synchronous `(id) => string` that returns a decimal string below the field order. The SDK's helper returns `keccak256(privateKey) >> 8`, which is for development only: a browser wallet never exposes its private key, so an application derives the secret from a wallet signature. That signature call is asynchronous, so the host obtains it first and the callback returns the stored value. The same identity must always yield the same secret, or its notes become unspendable.
-
-## The note model
+| A MIST Address | `prover.identity()`, which returns `owner` and `owner_secret` | `auth_done: true` and the secret. Anyone can submit |
+| A wallet or contract | `walletOwner(address)` | `auth_done: false`. Only that address can submit |
 
 ```ts
-interface Note {
-  reserve: Hex;
-  id: string;
-  blinding: string;
-  amount: bigint;
-  hash?: string;
-  txIndex?: number;
-  spent?: boolean;
-  nullifier?: string;
-  kind?: string;
-  screening?: "pending" | "rejected" | "reclaimed";
-  depositId?: string;
+type OwnerKey = { owner: Hex; owner_secret: Hex };
+```
+
+`owner` is safe to share. Whoever has `owner_secret` can spend every note of that owner. Store it before anyone creates a note for it.
+
+## Create a note
+
+`prover.note` takes a note's fields and returns them with every value derived from them:
+
+```ts
+type NoteSpec = {
+  chamber_id: Hex;
+  reserve: Address;
+  asset: Address;
+  amount: string;
+  owner: Hex;
+  blinding?: Hex;
+};
+
+type Note = Required<NoteSpec> & {
+  owner_secret?: Hex;
+  owner_commitment: Hex;
+  custody: Hex;
+  note: Hex;
+  nullifier: Hex;
+};
+```
+
+- `chamber_id` comes from `readStarkState` or `prover.chamberId(chainId, chamber)`.
+- `amount` is a decimal string in base units, below 2^120. An amount of `"0"` makes a dummy.
+- `blinding` is random when omitted. Pass one only to rebuild a note.
+- `note` is the hash the Chamber records, and `nullifier` is what a spend of it publishes.
+
+`prover.note` never returns `owner_secret`. Add it to each input of an `auth_done` spend.
+
+## Pay someone
+
+An output needs only an owner commitment and an amount, so there are two ways to pay a recipient:
+
+| Who creates the note | The recipient sends | The sender sends back |
+| --- | --- | --- |
+| The recipient, for an agreed amount | A fresh `owner_commitment` for every payment | A notice that the payment settled |
+| The sender | `owner`, the MIST Address | The whole note, which the recipient needs to spend it |
+
+In the first case the sender never learns the blinding, so it cannot recognise the recipient's later spend. In the second case the sender knows the blinding and can compute the nullifier. The sender delivers the note over a private channel: nothing on-chain gives it to the recipient.
+
+A recipient rebuilds the note with `prover.note` from its own `owner` and the Chamber, Reserve, asset and amount it expects. It treats the note as paid only if the hash is in the tree, the nullifier is unspent, and it has not already accepted that hash. Identical notes share a nullifier, so only one of them can be spent.
+
+## Message keys
+
+A private spend takes a 32-byte key `ukx` and a `key_index` from 0 to 255. Which key depends on the Reserve's [registration policy](/circuits/reserve-messaging/#registration-policy):
+
+| Reserve | `ukx` | `key_index` |
+| --- | --- | --- |
+| Registration off | 32 fresh random bytes for every spend | 0 |
+| Registration on | The key registered for the owner, shared with the key holder | One not used before with this key |
+
+The Chamber accepts each pair of `ukx` and `key_index` once, so a pair that has settled reverts with `private tx key used`. After 256 private spends a member registers a new `ukx`.
+
+Record an index as used before the proof leaves the device, even if the spend later reverts or never lands. Two different messages under one index can reveal each other.
+
+## What to store
+
+| Value | If it is lost | If it leaks |
+| --- | --- | --- |
+| `owner_secret` | Every note of the owner is unspendable | Whoever has it can spend the notes |
+| Each unspent `Note`, or at least its `blinding`, `amount`, `asset`, `reserve` and `owner` | That note is unspendable | Whoever has it can see the amount and watch for the spend |
+| A registered `ukx` | Private spends need a new registration. Public spends still work | Whoever has it can read every message under it |
+| Used `key_index` values | A repeat can revert the spend and expose both messages | None |
+
+Store a note before sending the transaction that creates it. After a reload, `noteIndexPlusOne` shows whether it settled and `nullified` whether it was spent:
+
+```ts
+import type { Address, PublicClient } from "viem";
+import type { Note } from "@mistcash/sdk";
+import { starkChamberAbi } from "@mistcash/sdk/abi";
+
+export async function isSpendable(client: PublicClient, chamber: Address, note: Note) {
+  const read = { address: chamber, abi: starkChamberAbi } as const;
+  const [index, spent] = await Promise.all([
+    client.readContract({ ...read, functionName: "noteIndexPlusOne", args: [BigInt(note.note)] }),
+    client.readContract({ ...read, functionName: "nullified", args: [BigInt(note.nullifier)] }),
+  ]);
+  return index !== 0n && !spent;
 }
 ```
 
-| Field | Meaning |
-| --- | --- |
-| `reserve`, `id` | The Reserve holding the assets and the owning identity |
-| `blinding`, `amount` | The two secrets a note hash hides. Nothing on the chain gives either back, so a lost value is a lost note |
-| `hash` | The note hash. Set from the deposit result or the proof output |
-| `txIndex` | The note's global index in the Chamber's transaction array. It fixes the tree the note sits in, and the client looks it up from `hash` when unset |
-| `spent`, `nullifier` | Set after a spend of the note is submitted |
-| `kind` | `deposit`, `received` or `change`, set by the client |
-| `screening`, `depositId` | Set while a deposit waits at a screened Reserve, or after the screener rejected it or it was reclaimed. [Deposits](/sdk/deposits/) covers them |
+Take `chamber` from the network's address book: `DEPLOYMENTS[chainId]` on a public network, or [`book.json`](/sdk/local-devnet/#the-run-directory) on the local devnet.
 
-A note is spendable when it is not `spent`, has no `screening` and belongs to the identity at the Reserve. `client.unspent(reserve, id)` lists those notes and `client.total()` sums the unspent ones.
-
-Reserve addresses compare as strings, in `notes` and in the `ukx` keys, so the host passes each Reserve in one casing throughout.
-
-A spend records the notes it creates in `client.notes`: the change note and the recipient's note, each under its own identity. The SDK has no way to find a note created for someone else, because the protocol defines no note discovery. A recipient in another client needs the sender to pass the note's `blinding` and `amount` over a channel of its own, and then adds a `Note` to its `client.notes`.
-
-## Key exchanges
-
-At a Reserve with members, a member's `join` produces a key exchange, `ukx`, which the client keeps as `client.ukx["<reserve>:<mistAddr>"]`. `isMember(reserve, id)` is true when that entry exists. Without it the client cannot prove membership and the member joins again, but notes are unaffected, because a note's owner is the MIST Address and not the key exchange.
-
-A key holder's client reads the same map: `openPayload` tries each `ukx` entry of a Reserve, so the key holder fills the map with the members' key exchanges.
-
-## Key indices
-
-Each member spend carries a key index from 0 to 255, and the Chamber files the spend under a private transaction key derived from the key exchange and that index. The Chamber rejects a key it has seen, so an index is used once per key exchange.
-
-- `spend` draws an index at random from those not yet used for the key exchange. The indices live in `client.usedKeyIndices`.
-- A key exchange covers 256 spends that publish commitments, which is every spend at a Reserve with members. After that the draw throws `All 256 key indices used for this ukx`. The member joins the Reserve again for a fresh key exchange, which means a new leaf and a new Reserve signature.
-- A spend at a Reserve without members uses no recorded index.
-- Used indices persist through the `store`, under `mist:keyIndices`. The client merges into the stored map and never overwrites it, so two clients sharing one store do not erase each other's indices.
-
-Call `restoreKeyIndices()` once at startup when a `store` is passed; `spend` also re-reads the store before it draws. Without the startup call, a reload begins with an empty set and can draw an index already spent, and the Chamber reverts the spend.
-
-```ts
-import { MistClient } from "@mistcash/sdk";
-
-declare const client: MistClient;
-
-await client.restoreKeyIndices();
-```
-
-## What the host persists
-
-| State | Lives in | Persisted by |
-| --- | --- | --- |
-| Notes | `client.notes`, in memory | The host |
-| Key exchanges | `client.ukx`, in memory | The host |
-| Used key indices | `client.usedKeyIndices`, mirrored to `store` | The client, through the `store` |
-| The MIST secret | `secretOf` | The host's wallet derivation |
-
-`notes` holds `bigint` amounts, which `JSON.stringify` rejects, so a host converts them on the way out and back, as this save and restore of `notes` and `ukx` does.
-
-```ts
-import type { MistClient, Note } from "@mistcash/sdk";
-
-declare const client: MistClient;
-
-const saved = JSON.stringify({ notes: client.notes, ukx: client.ukx }, (_key, value) =>
-  typeof value === "bigint" ? value.toString() : value,
-);
-
-const restored = JSON.parse(saved) as { notes: Array<Omit<Note, "amount"> & { amount: string }>; ukx: Record<string, string> };
-client.notes = restored.notes.map((note) => ({ ...note, amount: BigInt(note.amount) }));
-Object.assign(client.ukx, restored.ukx);
-```
+These two reads tell the RPC operator which note the application asks about. `readStarkState` returns every note hash in `trees.notes.leaves`, which an application can search locally.

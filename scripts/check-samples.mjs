@@ -1,21 +1,25 @@
 // Type-checks every TypeScript sample in the docs against the `@mistcash/sdk`
-// and `viem` versions in package.json.
+// commit and the `viem` version in package.json. The SDK is installed from its
+// GitHub source, so samples are checked against that source.
 //
 //   node scripts/check-samples.mjs [docs directory]
 //
 // A sample is checked as one of:
 //   module   it has an import. It stands alone, together with any sample after
 //            it on the page that has none, because those continue the same file.
-//   excerpt  only interface declarations. Each must be identical to the type
-//            the SDK exports under that name.
+//   excerpt  only interface and type declarations. Each must be identical to
+//            the type the SDK exports under that name.
 // Errors are reported at their line in the page.
-import { readdirSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import ts from "typescript";
 
 const ROOT = dirname(import.meta.dirname);
 const DOCS = join(ROOT, "src/content/docs");
 const SDK = "@mistcash/sdk";
+const SDK_DIR = join(ROOT, "node_modules", SDK);
+/** The source of each SDK entry point that has types. */
+const SDK_SOURCES = { ".": "src/stark/index.ts", "./abi": "src/stark/abi.generated.ts" };
 
 /** The `ts` fences of a page: their code and the page line it starts on. */
 export function extractSamples(text) {
@@ -50,19 +54,24 @@ function typeNames(source) {
   return names;
 }
 
+const isTypeDeclaration = (node) => ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node);
+
 /** Groups a page's samples into the modules to compile. Lines match the page. */
-export function toModules(samples, sdkExports) {
+export function toModules(samples, sdkExports, viemExports = new Set()) {
   const modules = [];
   let current = null;
   for (const { line, code } of samples) {
     const source = parse(code);
     const { statements } = source;
-    if (statements.length > 0 && statements.every(ts.isInterfaceDeclaration)) {
+    if (statements.length > 0 && statements.every(isTypeDeclaration)) {
       const own = statements.map((s) => s.name.text);
-      const used = [...typeNames(source)].filter((n) => sdkExports.has(n) && !own.includes(n));
+      const names = [...typeNames(source)].filter((n) => !own.includes(n));
+      const used = names.filter((n) => sdkExports.has(n));
+      const fromViem = names.filter((n) => !sdkExports.has(n) && viemExports.has(n));
       // One line after the excerpt, so every error above it keeps its page line.
       const check = [
         `import type { ${used.join(", ")} } from "${SDK}";`,
+        `import type { ${fromViem.join(", ")} } from "viem";`,
         `import type * as Sdk from "${SDK}";`,
         "type Same<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;",
         ...own.map((n) => `const same${n}: Same<${n}, Sdk.${n}> = true;`),
@@ -78,6 +87,20 @@ export function toModules(samples, sdkExports) {
   return modules.map((m) => ({ ...m, code: `${m.code}\nexport {};\n` }));
 }
 
+/** Resolves the SDK's entry points to their source. Fails if the SDK exports no such entry point. */
+function sdkPaths() {
+  const file = join(SDK_DIR, "package.json");
+  if (!existsSync(file)) throw new Error(`Cannot resolve ${SDK}. Run npm ci.`);
+  const { exports } = JSON.parse(readFileSync(file, "utf8"));
+  return Object.fromEntries(
+    Object.entries(SDK_SOURCES).map(([entry, source]) => {
+      const path = join(SDK_DIR, source);
+      if (!exports[entry] || !existsSync(path)) throw new Error(`${SDK} has no entry point ${entry} at ${source}`);
+      return [SDK + entry.slice(1), [path]];
+    }),
+  );
+}
+
 const OPTIONS = {
   strict: true,
   noEmit: true,
@@ -87,6 +110,7 @@ const OPTIONS = {
   target: ts.ScriptTarget.ES2022,
   lib: ["lib.es2022.d.ts", "lib.dom.d.ts", "lib.dom.iterable.d.ts"],
   resolveJsonModule: true,
+  paths: sdkPaths(),
   types: ["node"],
   typeRoots: [join(ROOT, "node_modules/@types")],
 };
@@ -102,29 +126,28 @@ function compile(sources) {
   return ts.createProgram([...sources.keys()], OPTIONS, host);
 }
 
-function readSdkExports() {
-  const file = join(ROOT, ".samples/sdk.ts");
-  const program = compile(new Map([[file, `import * as sdk from "${SDK}"; export { sdk };`]]));
+/** Every name `module` exports. */
+function readExports(module) {
+  const file = join(ROOT, ".samples/exports.ts");
+  const program = compile(new Map([[file, `import * as all from "${module}"; export { all };`]]));
   const checker = program.getTypeChecker();
   const specifier = program.getSourceFile(file).statements[0].moduleSpecifier;
   const symbol = checker.getSymbolAtLocation(specifier);
-  if (!symbol) throw new Error(`Cannot resolve ${SDK}. Run npm ci.`);
+  if (!symbol) throw new Error(`Cannot resolve ${module}. Run npm ci.`);
   return new Set(checker.getExportsOfModule(symbol).map((s) => s.name));
 }
 
 /** Checks `{ page: text }` and returns the sample count and the errors. */
 export function checkSamples(pages) {
-  const sdkExports = readSdkExports();
-  // Bundlers resolve `?url` imports to the address of the emitted file.
-  const sources = new Map([
-    [join(ROOT, ".samples/bundler.d.ts"), 'declare module "*?url" { const url: string; export default url; }'],
-  ]);
+  const sdkExports = readExports(SDK);
+  const viemExports = readExports("viem");
+  const sources = new Map();
   const origin = new Map();
   let count = 0;
   for (const [page, text] of Object.entries(pages)) {
     const samples = extractSamples(text);
     count += samples.length;
-    for (const module of toModules(samples, sdkExports)) {
+    for (const module of toModules(samples, sdkExports, viemExports)) {
       const file = join(ROOT, ".samples", `${page.replace(/\W/g, "_")}_${module.line}.ts`);
       sources.set(file, module.code);
       origin.set(file, { page, ...module });

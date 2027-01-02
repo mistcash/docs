@@ -1,151 +1,147 @@
 ---
 title: Quick start
-description: "Join a Reserve, deposit and withdraw with @mistcash/sdk in Node, against a local chain."
+description: "Register two members, deposit, pay privately, withdraw and read the audit messages with @mistcash/sdk, in one Node script against the local devnet."
 sidebar:
   order: 2
 ---
 
-This page walks through the whole flow in one Node script: join a Reserve, deposit into a private note, and withdraw it to the public account. The script runs against a local development chain, where the deployer is the Reserve admin.
+This page walks through a payment in one Node script on the [local devnet](/sdk/local-devnet/) that comes with the SDK. The SDK repository has a longer version with a deposit screener, [`examples/node`](https://github.com/mistcash/sdk/tree/main/examples/node).
 
 ## Before running
 
-The script needs [Foundry](https://getfoundry.sh) and a checkout of core at [`ead766c`](https://github.com/mistcash/core/tree/ead766cef94d2821ba7474784864e40dba986d40), the commit the 0.6.0 prover was built from. Start a local chain in one terminal:
+1. Install Node 22.12 or later and [Foundry](https://getfoundry.sh) v1.8.1, which provides Anvil.
+2. Create a project:
 
-```sh
-anvil
-```
+   ```sh
+   mkdir mist-quick-start && cd mist-quick-start
+   npm init -y
+   npm pkg set type=module
+   npm install @mistcash/sdk viem tsx
+   ```
 
-In a second terminal, deploy the contracts with the development fixtures. `PRIVATE_KEY` is the key Anvil prints for account 0.
+3. Start the devnet. It prints a run directory and keeps running until Ctrl-C.
 
-```sh
-git clone https://github.com/mistcash/core
-cd core
-git checkout ead766cef94d2821ba7474784864e40dba986d40
-git submodule update --init --recursive
-cd contracts
-mkdir -p deployments
-export PRIVATE_KEY=0x... # account 0
-DEV_FIXTURES=true USER_KEY_EXCHANGE=0x6b6579 \
-  forge script script/Deploy.s.sol --rpc-url http://127.0.0.1:8545 --broadcast
-```
+   ```sh
+   npx -p @mistcash/sdk mist-devnet
+   ```
 
-The deploy script writes the address book to `core/contracts/deployments/31337.json`. Account 0 is the Chamber owner and the development Reserve's admin, the registrar holds `USERS`, and the mock asset is listed with a minimum deposit of 1.
+4. Save the script below as `quick-start.ts`. In a second terminal, run it in the project with the run directory of a freshly started devnet:
 
-Keep `PRIVATE_KEY` set and run the script below from the directory that holds the `core` checkout.
+   ```sh
+   npx tsx quick-start.ts /path/to/the/run/directory
+   ```
+
+The [run directory](/sdk/local-devnet/#the-run-directory) holds the chain's URL, the address book and Anvil's public development keys. Never send real funds to those accounts.
 
 ## The script
 
-The steps below form one file; run them in order.
+The steps form one file.
 
-### Chain adapter
+### Connect
 
-The adapter is the SDK's only link to the chain: it reads contracts, sends transactions and returns events. [Client and address book](/sdk/client/) states what each member must return.
+The deployer is the development Reserve's admin. That Reserve requires registration, has no screener and lists one mock asset.
 
 ```ts
-import { readFile } from "node:fs/promises";
-import { createPublicClient, createWalletClient, http, keccak256, parseAbi, type WalletClient } from "viem";
+import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { createPublicClient, erc20Abi, http, toHex, walletActions, type Address, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { anvil } from "viem/chains";
-import { loadProver } from "@mistcash/sdk/prover";
-import {
-  CORE_ABI,
-  MistClient,
-  decapsulate,
-  deriveUkx,
-  managerKeys,
-  rand,
-  type AddressBook,
-  type ChainAdapter,
-  type Hex,
-} from "@mistcash/sdk";
+import { loadStarkProver, readStarkState, type Note } from "@mistcash/sdk";
+import { starkChamberAbi, starkReserveAbi } from "@mistcash/sdk/abi";
 
-const PRIVATE_KEY = process.env.PRIVATE_KEY as Hex;
-const account = privateKeyToAccount(PRIVATE_KEY);
-const publicClient = createPublicClient({ chain: anvil, transport: http() });
-const walletClient = createWalletClient({ chain: anvil, transport: http(), account });
+const run = process.argv[2];
+const read = (file: string) => readFileSync(`${run}/${file}`, "utf8").trim();
+const { chamber, reserve, token }: Record<string, Address> = JSON.parse(read("book.json"));
+const account = (name: string) => privateKeyToAccount(read(`keys/${name}`) as Hex);
+const [admin, alice, bob, relayer] = ["deployer", "alice", "bob", "relayer"].map(account);
 
-// Every read, write and event the client uses: Chamber, Reserve, registrar, asset, screening.
-const abi = parseAbi(CORE_ABI);
-
-function chainAdapter(wallet: WalletClient): ChainAdapter {
-  return {
-    readContract: (address, functionName, args) =>
-      publicClient.readContract({ address, abi, functionName: functionName as never, args: args as never }),
-    sendTransaction: async (tx) => {
-      const hash = await wallet.sendTransaction({ account: wallet.account!, chain: anvil, to: tx.to, data: tx.data, value: tx.value });
-      const receipt = await publicClient.waitForTransactionReceipt({ hash });
-      // Pass the logs through: deposit() and spend() read NoteAppended and DepositQueued from them.
-      return { hash, receipt: { transactionHash: hash, gasUsed: receipt.gasUsed, status: receipt.status, logs: receipt.logs } };
-    },
-    // UserRegistered and UserRemoved (the users tree a spend proves against), and DepositQueued.
-    getEvents: (address, eventName, fromBlock) =>
-      publicClient.getLogs({
-        address,
-        event: abi.find((item) => item.type === "event" && item.name === eventName) as never,
-        fromBlock,
-      }),
-  };
+const client = createPublicClient({ chain: anvil, transport: http(read("state/rpc")), cacheTime: 0 }).extend(walletActions);
+async function confirm(hash: Hex) {
+  const receipt = await client.waitForTransactionReceipt({ hash });
+  if (receipt.status !== "success") throw Error(`${hash} reverted`);
+  return receipt;
 }
+
+const wasm = readFileSync(new URL(import.meta.resolve("@mistcash/sdk/mist-stark.wasm")));
+const prover = await loadStarkProver({ wasm });
+const state = () => readStarkState(client, prover, chamber, reserve);
+const { chamberId } = await state();
+const note = (owner: Hex, amount: bigint) =>
+  prover.note({ chamber_id: chamberId, reserve, asset: token, owner, amount: String(amount) });
 ```
 
-### Prover and client
+### Register two members
 
-This step loads the prover and creates the client from the address book, the adapter and the prover.
+Each member gets a MIST Address and a secret shared with the Reserve's key holder. The admin registers the leaf; only that hash goes on-chain.
 
 ```ts
-const book = JSON.parse(await readFile("core/contracts/deployments/31337.json", "utf8")) as AddressBook;
-
-const prover = await loadProver(); // reads wasm/mist.wasm from disk in Node
-const client = new MistClient({
-  book,
-  chainId: anvil.id,
-  chain: chainAdapter(walletClient),
-  prover,
-  // "me" is the public account, "me (MIST)" its private MIST identity.
-  addressOf: () => account.address,
-  // Development only: a real app derives the secret from a wallet signature.
-  secretOf: () => (BigInt(keccak256(PRIVATE_KEY)) >> 8n).toString(),
-});
+async function join() {
+  const identity = await prover.identity();
+  const ukx = toHex(randomBytes(32));
+  const leaf = await prover.userLeaf(identity.owner, ukx);
+  await confirm(await client.writeContract({
+    account: admin, address: reserve, abi: starkReserveAbi, functionName: "addUser", args: [BigInt(leaf)],
+  }));
+  return { ...identity, ukx };
+}
+const sender = await join();
+const recipient = await join();
 ```
 
-### Join the Reserve
+### Deposit
 
-A Reserve with members lets only members spend. The Reserve's half of the join normally runs in the key holder's service, signed by a `USERS` holder, but here the deployer is the Reserve admin and holds every permission, so one script plays both sides.
+Alice's wallet pays for a note that the sender owns.
 
 ```ts
-const keys = managerKeys(PRIVATE_KEY);
-
-await client.join({
-  id: "me (MIST)",
-  reserve: book.reserve,
-  managerPublicKey: keys.publicKey,
-  managerSide: async ({ cipherText, reserve, mistAddr }) => {
-    const ukx = deriveUkx(decapsulate(cipherText, keys.secretKey), reserve, mistAddr);
-    const leaf = BigInt(await prover.hash2(mistAddr, ukx));
-    // The last valid second, in chain time. Read the digest just before signing.
-    const deadline = (await publicClient.getBlock()).timestamp + 3600n;
-    const digest = await publicClient.readContract({
-      address: book.registrar,
-      abi,
-      functionName: "registerUserDigest",
-      args: [reserve, leaf, account.address, deadline],
-    });
-    return { ukx, signer: account.address, deadline, signature: await account.sign({ hash: digest }) };
-  },
-});
+const amount = 100n;
+const deposit = await note(sender.owner, amount);
+await confirm(await client.writeContract({
+  account: alice, address: token, abi: erc20Abi, functionName: "approve", args: [reserve, amount],
+}));
+await confirm(await client.writeContract({
+  account: alice, address: chamber, abi: starkChamberAbi, functionName: "deposit",
+  args: [reserve, BigInt(deposit.owner_commitment), amount, token],
+}));
 ```
 
-[Joining a Reserve](/sdk/joining-a-reserve/) explains each value.
+### Pay and withdraw
 
-### Deposit and withdraw
-
-The script then deposits an amount into a private note and withdraws the same amount to the public account.
+Each spend consumes one real note and a dummy. The relayer submits both, because the proof authorises them.
 
 ```ts
-const amount = 10n ** 18n; // amounts are uint64, so one note holds at most about 18.4 units at 18 decimals
+async function spend(member: typeof sender, input: Note, output: Note, withdrawTo?: Address) {
+  const owned = (n: Note) => ({ ...n, owner_secret: member.owner_secret });
+  const { data } = await prover.prove({
+    ...(await state()).request,
+    inputs: [owned(input), owned(await note(member.owner, 0n))],
+    outputs: [output, await note(member.owner, 0n)],
+    auth_done: true,
+    ukx: member.ukx,
+    key_index: 0, // each index of one ukx works once
+    withdraw_to: withdrawTo,
+  });
+  return confirm(await client.sendTransaction({ account: relayer, to: chamber, data }));
+}
 
-await client.deposit({ reserve: book.reserve, id: "me (MIST)", amount, blinding: rand() });
-await client.spend({ id: "me (MIST)", amount: 0n, withdraw: amount, withdrawTo: "me", reserve: book.reserve });
+const payment = await note(recipient.owner, amount);
+await spend(sender, deposit, payment);
+await spend(recipient, payment, await note(recipient.owner, 0n), bob.address);
 ```
 
-`deposit` approves the Reserve and deposits into a note owned by `me (MIST)`. `spend` proves the withdrawal on this machine and submits it, and the withdrawal pays the public account `me`.
+The first spend is a private payment. The second leaves nothing in its outputs, so the whole note is withdrawn to Bob's wallet.
+
+### Read the audit messages
+
+The key holder opens both messages with the members' keys.
+
+```ts
+const members = [sender, recipient].map(({ owner, ukx }) => ({ owner, ukx }));
+const { messages } = await prover.audit(chamber, deposit.custody, members, (await state()).logs);
+for (const m of messages) console.log(m.member, m.out1_amount, m.notes_match);
+prover.terminate();
+```
+
+The script prints the sender's MIST Address with an output of 100, then the recipient's with 0.
+
+In an application, each member keeps its own secret, agrees `ukx` privately with the key holder, and [stores](/sdk/notes-and-keys/#what-to-store) its notes and used key indices.

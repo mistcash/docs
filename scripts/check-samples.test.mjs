@@ -26,27 +26,34 @@ test("a sample without an import continues the sample before it", () => {
   assert.equal(module.code.split("\n")[5], "x();");
 });
 
+const LOAD = 'import { loadStarkProver } from "@mistcash/sdk";\nconst prover = await loadStarkProver();';
+const OWNER_KEY = "type OwnerKey = { owner: Hex; owner_secret: Hex };";
+
 test("accepts samples that match the SDK", () => {
   const text = page(
-    ts('import { isMist } from "@mistcash/sdk";\nconst id = "alice";'),
-    ts("const mist: boolean = isMist(id);"),
-    ts("interface StorageAdapter {\n  get(key: string): string | null | Promise<string | null>;\n  set(key: string, value: string): void | Promise<void>;\n}"),
+    ts(LOAD),
+    ts("const { owner }: { owner: string } = await prover.identity();"),
+    ts('import { starkChamberAbi } from "@mistcash/sdk/abi";\nstarkChamberAbi.length;'),
+    ts(OWNER_KEY),
+    ts("type Output = Pick<Note, 'owner_commitment' | 'amount'>;"),
   );
   assert.deepEqual(errorsOf(text), []);
 });
 
 test("reports an unknown export, a wrong argument and an undeclared name at their page line", () => {
   assert.match(errorsOf(ts('import { nope } from "@mistcash/sdk";'))[0], /^page\.mdx:2 .*nope/);
-  const continued = page(ts('import { isMist } from "@mistcash/sdk";'), "Prose", ts("isMist(1);"));
-  assert.match(errorsOf(continued)[0], /^page\.mdx:6 .*'number'/);
+  assert.match(errorsOf(ts('import "@mistcash/sdk/nope";\nimport { a } from "@mistcash/sdk/nope";\na;'))[0], /nope/);
+  const continued = page(ts(LOAD), "Prose", ts("await prover.userLeaf(1, 2);"));
+  assert.match(errorsOf(continued)[0], /^page\.mdx:7 .*'1'/);
   assert.match(errorsOf(ts('import "viem";\nleaf;'))[0], /^page\.mdx:3 .*leaf/);
 });
 
-test("reports an interface excerpt that differs from the SDK type", () => {
-  const missing = "interface StorageAdapter {\n  get(key: string): string | null | Promise<string | null>;\n}";
-  assert.deepEqual(errorsOf(ts(missing)), ["page.mdx:2 StorageAdapter differs from the type @mistcash/sdk exports"]);
-  const optional = "interface AddressBook { chamber: Hex; registrar: Hex; reserve: Hex; token: Hex; verifier?: Hex }";
-  assert.equal(errorsOf(ts(optional)).length, 1);
+test("reports a type excerpt that differs from the SDK type", () => {
+  const differs = ["page.mdx:2 OwnerKey differs from the type @mistcash/sdk exports"];
+  assert.deepEqual(errorsOf(ts("type OwnerKey = { owner: Hex };")), differs);
+  assert.deepEqual(errorsOf(ts("type OwnerKey = { owner: Hex; owner_secret?: Hex };")), differs);
+  assert.deepEqual(errorsOf(ts("interface OwnerKey { owner: Hex }")), differs);
+  assert.notEqual(errorsOf(ts("type Unknown = { owner: Hex };")).length, 0);
 });
 
 /** Runs the command on a docs directory holding `pages`. */

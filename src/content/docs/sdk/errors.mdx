@@ -1,112 +1,101 @@
 ---
-title: Errors and pause states
-description: "Each refusal and revert message the SDK and the contracts produce, what causes it and what clears it."
+title: Errors
+description: "The messages an application meets when it uses @mistcash/sdk, what causes each and what clears it, and how to decode a contract revert."
 sidebar:
-  order: 10
+  order: 8
 ---
 
-The client refuses a call before it sends anything wherever the Chamber would reject it, so a failure costs no gas. The messages below are exact, and contract reverts reach the host through its chain adapter.
+The SDK refuses a request before it proves, and the prover checks every request against the circuit, so most mistakes cost no gas.
 
-## Pause states
+## Loading the prover
 
-The guardian pauses inflows and spends separately. `inflowsPaused` stops `deposit` and `approveDeposits` until the guardian or owner unpauses. A spend pause lasts at most 3 days, and the next one starts no sooner than 7 days after the last one ended. The client reads both flags.
+| Message | Cause |
+| --- | --- |
+| `STARK WASM digest mismatch`, `STARK worker WASM digest mismatch` | The WebAssembly is not the file this build of the SDK ships. Serve every file from one build |
+| `WASM download failed <status>` | The worker could not fetch `wasmUrl` |
+| `STARK prover requires Web Crypto in a secure context` | The page is served over plain HTTP. Use HTTPS or localhost |
+| `Worker failed to start` | The worker file did not load. Check `workerUrl` and the page's content security policy |
+| `Unsupported STARK profile option` | A `profile` option was passed. The SDK uses `P100` |
+| `Prover terminated` | A call after `terminate()` |
 
-| State | What the client does | What stays available |
+## Reading the state
+
+| Message | Cause |
+| --- | --- |
+| `Wrong verifier profile` | The Chamber's verifier uses other proof parameters than this SDK. Use a matching SDK build and deployment |
+| `Wrong Chamber or chain` | The address is not a Chamber on this chain, or not its proxy |
+| `Incomplete or inconsistent event history` | The rebuilt trees do not match the contracts, or the Reserve is not registered at this Chamber. Read from the deployment block with an RPC that serves every log |
+| `... logs incomplete` | An event is missing. The same fix |
+
+## Building a request
+
+| Message | Cause |
+| --- | --- |
+| `Expected bytes32` | A value is not 32 bytes of `0x` hex |
+| `Expected a decimal string below 2^120` | An amount is not a base-unit string, or is too large |
+| `Expected a nonzero lowercase or checksummed address` | An address is zero, malformed or has a bad checksum |
+| `ukx and key_index come together` | Only one of the two is set |
+| `ukx must be nonzero` | A zero key |
+| `key_index must be a byte` | An index outside 0 to 255 |
+| `public_spend and ukx are mutually exclusive` | Both are set. Choose a private or a public spend |
+| `A public spend needs both inputs to have one owner` | Pad with a zero-amount note of the same owner |
+
+## Preview and prove
+
+The prover's messages reach the caller of `preview` and `prove`:
+
+| Message | Cause |
+| --- | --- |
+| `input 1 (note ...) is not in the transactions tree` | The deposit or spend that creates the note has not settled, or the note's fields differ from what was recorded, such as an amount before the fee |
+| `the inputs are in different transactions trees` | [Move](/sdk/transfers/#merge-notes) the older note to the current tree first |
+| `both inputs are dummies (amount zero)` | At least one input must hold value |
+| `duplicate input note`, `duplicate output note` | Two identical notes. Use a fresh blinding |
+| `the inputs hold different tokens`, `the inputs are at different chambers or reserves` | A spend moves one asset at one Reserve |
+| `the outputs (...) exceed the inputs (...)` | Lower an output |
+| `the spend withdraws ... and withdraw_to is not set` | The outputs leave value over. Set `withdraw_to` or add change |
+| `missing messaging key: ...` | Set `ukx` and `key_index`, or `public_spend` |
+| `H_user(owner ‖ ukx) = ... is not one of the reserve's registered users` | The Reserve requires registration and this owner and key are not registered |
+| `the reserve's zkState leaf ... is not in the zkState tree` | The state is stale. Read it again |
+
+## Withdrawals and relaying
+
+| Message | Thrown by | Cause |
 | --- | --- | --- |
-| Inflows paused | `deposit` throws `Deposits are paused.` before the approve is sent | `reclaimDeposit` and `rejectDeposits` |
-| Spends paused | `spend` throws `Spends are paused.` before proving | `reclaimDeposit`, deposits and screening |
-
-`approveDeposits` has no client-side check, so sent during a pause it reverts with `Chamber: inflows paused`.
-
-## Deposits
-
-- `Enter a whole amount above zero.`  
-  The amount is zero or less. Pass an amount above zero.
-- `Deposits are paused.`  
-  Inflows are paused. Wait for the guardian to unpause.
-- `This reserve does not accept this token.`  
-  The asset is not listed. An `ASSETS` holder lists it with `setAssetMinDeposit`.
-- `The minimum deposit at this reserve is N.`  
-  The amount is below the minimum. Deposit at least N.
-- `MistClient: deposit() needs sendTransaction to return receipt.logs (or the call result); nothing was deposited`  
-  The adapter returns no logs. Return `receipt.logs`. The error is raised after the approve and before the deposit.
-- `MistClient: deposit sent, but its receipt has no NoteAppended or DepositQueued log and no (noteHash, depositId) result: return receipt.logs from sendTransaction`  
-  The deposit is already on-chain, but the receipt has no deposit event. Return the logs.
-- `MistClient: the deposit's receipt holds several Chamber notes: return the call's (noteHash, depositId) result to pick this one`  
-  The receipt holds several notes. Return `result` from `sendTransaction`.
-- `MistClient: queuedDeposits needs ChainAdapter.getEvents`  
-  The queue is read without events. Provide `getEvents`.
-
-## Spends
-
-- `to is required to send an amount: a note with no owner can never be spent`  
-  An amount is sent without a recipient. Pass `to`, or use `amount: 0n` for a withdrawal.
-- `withdrawTo is required for withdrawals`  
-  A withdrawal has no recipient. Pass `withdrawTo`.
-- ``No reserve: pass `reserve` explicitly or deposit first.``  
-  No Reserve is known. Pass `reserve`.
-- `Reserve is members only: join it first.`  
-  The Reserve is members only. Call `join`.
-- `Your notes here hold N.`  
-  The notes are too small for the amount. Deposit more, or lower the amount.
-- `A spend takes at most two notes from one tx tree and no two of yours cover this. Send some to yourself to merge them.`  
-  No two notes cover the amount. Merge notes, or split the payment.
-- `MistClient: read X of the reserve's Y user leaves: ChainAdapter.getEvents must serve every UserRegistered and UserRemoved`  
-  User leaves are missing. Serve every event of the Reserve.
-- `This reserve no longer lists you as a member: join it again.`  
-  The member was removed. Call `join` with a new signature.
-- `The reserve state changed while proving: spend again.`  
-  The root went stale. Call `spend` again; nothing was submitted.
-- `All 256 key indices used for this ukx`  
-  The key indices are used up. Join again for a new key exchange.
-- `In.Amount N out of uint64 range`, and the same for `Out.Amount` and `Withdraw`  
-  The amount is over the uint64 range. Split it across notes.
-- The prover's own error, or `Prover rejected the spend`  
-  The prover rejects the spend. Read the message.
-
-## Joining and configuration
-
-- `Client and manager derived different ukx values`  
-  The key exchanges differ. The key holder must derive from the same `cipherText`, Reserve and MIST Address.
-- `MistClient: secretOf not configured`  
-  No secret lookup is configured. Pass `secretOf`.
-- `MistClient: addressOf not configured`  
-  No address lookup is configured. Pass `addressOf`.
-- `MistClient: <function> reverted (<hash>)`  
-  The transaction was mined and reverted, and no local state changed. Read the contract revert below.
-- `MistClient: send of <function> vetoed by onBeforeSend`  
-  The `onBeforeSend` hook returned `false`, which vetoed the send.
-- `Prover predates decrypt: rebuild mist.wasm.`  
-  The prover cannot decrypt. Use a current wasm.
-- `MistClient: UserRegistered events are missing for reserve <address>`  
-  A registration is missing. Serve every `UserRegistered` event.
-- `prover worker terminated`  
-  The worker was stopped. Create a new worker prover.
+| `Expected a positive withdrawal` | `quoteStarkWithdrawal` | The spend withdraws nothing |
+| `Spends are paused` | `quoteStarkWithdrawal` | The guardian paused spends, for at most 3 days |
+| `Withdrawal exceeds the reserve cap` | `quoteStarkWithdrawal` | Withdraw in several spends |
+| `Reserve fee vault is missing` | `quoteStarkWithdrawal` | The Reserve has a fee and no vault, so withdrawals revert |
+| `Relayed spends need a secret-authorised spend` | `withRelayFee` | Set `auth_done: true`, with notes of a MIST Address |
+| `Set withdraw_to exactly when the spend withdraws` | `withRelayFee` | `withdraw_to` is set on a private payment, or missing on a withdrawal |
+| `Change cannot cover the fee` | `withRelayFee` | The change output is smaller than the fee |
+| `Fee is below the relayer fee after the reserve fee` | `withRelayFee` | Raise `fee` or lower `minRelayerFee` |
+| `The proof commits to other relay terms` | `encodeRelay` | Pass the terms `withRelayFee` returned for this proof |
 
 ## Contract reverts
 
-| Revert | Cause |
+A simulation before sending catches most reverts. Decode a rejected `handleZkp` with the Chamber's and the verifier's ABIs together:
+
+```ts
+import { BaseError, ContractFunctionRevertedError } from "viem";
+import { starkChamberAbi, starkMistSpendVerifierAbi } from "@mistcash/sdk/abi";
+
+export const spendAbi = [...starkChamberAbi, ...starkMistSpendVerifierAbi];
+
+/** The revert reason or error name of a failed viem call made with `spendAbi`. */
+export function revertOf(error: unknown) {
+  if (!(error instanceof BaseError)) return undefined;
+  const revert = error.walk((e) => e instanceof ContractFunctionRevertedError);
+  return revert instanceof ContractFunctionRevertedError ? (revert.reason ?? revert.data?.errorName) : undefined;
+}
+```
+
+| Revert | What to do |
 | --- | --- |
-| `Registrar: signature expired` | The chain time passed the signature's `deadline` |
-| `Registrar: invalid signature` | The signature does not match the digest, or a value it binds moved |
-| `Registrar: missing users permission` | The signer, or the caller of `revoke`, holds no `USERS` |
-| `Reserve: missing permission` | The caller lacks the permission, such as the registrar without `USERS` |
-| `Reserve: only admin` | A grant, revoke or handover from a non-admin |
-| `Reserve: only pending admin` | `acceptAdmin` from an account that was not nominated |
-| `Reserve: zero account` | `grantPermission` for the zero address |
-| `Reserve: user already registered` | The leaf is already in the users tree |
-| `Reserve: no user at index` | `removeUser` for an index with no member |
-| `Reserve: last user` | `removeUser` would empty the users tree |
-| `Chamber: asset not allowed` | The asset is not listed at the Reserve |
-| `Chamber: deposit below minimum` | The amount the Reserve received, less its fee, is below its minimum |
-| `Chamber: spends paused`, `Chamber: inflows paused` | A pause is active |
-| `Chamber: not pending` | `setDepositRefundTo` on a deposit that is not pending |
-| `Chamber: only depositor` | A pending deposit reclaimed or re-addressed by someone else |
-| `Chamber: only depositor or refundTo` | A rejected deposit reclaimed by someone else |
-| `Chamber: zero refundTo` | A zero `refundTo` |
-| `Chamber: no queued deposit` | `reclaimDeposit` for an id that is settled or unknown |
-| `invalid merkle proof` | The proof's transaction root is not one the Chamber produced |
-| `invalid state root` | The proof's zkState root is neither current nor within the 10-minute grace |
-| `only owner caller` | A wallet-owned spend submitted by an account other than the owner |
-| `transaction is spent` | A nullifier was already used |
-| `private tx key used` | The key index was already used for this key exchange |
+| `invalid state root` | The zkState root expired or was retired. Read the state and prove again with a new message key |
+| `transaction is spent` | The note is spent. Check whether an earlier attempt settled |
+| `private tx key used` | Prove again with a fresh `ukx`, or an unused `key_index` for a registered one |
+| `only owner caller` | A spend with `auth_done: false` must come from the owner's wallet |
+| `Chamber: spends paused` | Wait for the pause to end |
+| `Reserve: amount above maximum` | Withdraw in several spends |
+
+[Events and errors](/contracts/events-and-errors/#revert-reasons) lists every revert.

@@ -27,10 +27,10 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
-    "@mistcash/sdk": "0.6.0",
+    "@mistcash/sdk": "https://codeload.github.com/mistcash/sdk/tar.gz/9c11a3fbc99417ce54169aecfbcf2ec041294cef",
     "@types/node": "^22.20.8",
     "linkinator": "^6.3.0",
-    "typescript": "^5.9.3",
+    "typescript": "^6.0.3",
     "viem": "^2.58.16"
   }
 }

@@ -6,11 +6,20 @@ import { mistFog, mistMidnight } from "./src/styles/code-themes.mjs";
 // https://astro.build/config
 export default defineConfig({
   site: "https://docs.mist.cash",
+  // Pages other sites may still link to, and the nearest current page.
+  redirects: {
+    "/circuits/constraints-and-setup": "/circuits/stark-proof/",
+    "/circuits/stark-spends": "/circuits/",
+    "/contracts/how-they-fit": "/contracts/",
+    "/sdk/client": "/sdk/",
+    "/sdk/joining-a-reserve": "/sdk/reserve-administration/",
+    "/sdk/prover-backends": "/sdk/install/",
+  },
   integrations: [
     starlight({
       title: "MIST.cash Docs",
       description:
-        "Documentation for MIST.cash, a protocol for private stablecoin payments on EVM chains with compliance set per Reserve: the circuit, the contracts and the TypeScript SDK.",
+        "Documentation for MIST.cash, a protocol for private stablecoin payments on EVM chains with compliance set per Reserve: the spend circuit, the contracts and the TypeScript SDK.",
       favicon: "/favicon.ico",
       social: [
         {
